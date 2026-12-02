@@ -1,5 +1,5 @@
 // Paul — service worker : l'appli s'ouvre même sans réseau (données = dernier cache local)
-const CACHE = 'paul-v2';
+const CACHE = 'paul-v3';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
