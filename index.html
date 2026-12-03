@@ -84,6 +84,10 @@ nav.tabs button.on{color:var(--text);font-weight:600}
 .ex:last-child{border-bottom:0}
 .prog{height:8px;border-radius:4px;background:var(--card2);overflow:hidden}.prog>div{height:100%;background:var(--up);border-radius:4px}
 a{color:var(--accent)}
+
+.ic{flex:0 0 auto}
+.row .ic{margin-right:-2px}
+.pcard{display:block;width:calc(100% - 32px);text-align:left}
 </style>
 </head>
 <body>
@@ -93,20 +97,33 @@ a{color:var(--accent)}
 <div class="toast" id="toast"></div>
 <script type="module">
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
-const sb = createClient('https://egrvmotdgucaciwtimij.supabase.co', 'sb_publishable_jvlUEFvpt0m3iIhB9z2vuA_U7OKZo7q', { auth: { persistSession: true, autoRefreshToken: true } });
+const SB_URL = 'https://egrvmotdgucaciwtimij.supabase.co';
+const sb = createClient(SB_URL, 'sb_publishable_jvlUEFvpt0m3iIhB9z2vuA_U7OKZo7q', { auth: { persistSession: true, autoRefreshToken: true } });
+const VAPID = 'BBcxJ9_yYkog-w1iRBxpy19xnPOEs46g5Tw9IeQwRe-bKMWW7kSiJ-oVZOt8XpLCC_zxcg1Ph3-Reh98rOsVULA';
 
-const POLES = { p2n:'P2N', crea:'CRÉA', admin:'ADMIN', perso:'PERSO', sport:'SPORT' };
+const POLES = { p2n: 'P2N', crea: 'CRÉA', admin: 'ADMIN', perso: 'PERSO', sport: 'SPORT' };
+const POLE_COL = { p2n: '#8AB4FF', crea: '#F0A8D0', admin: '#FFB86B', perso: '#9AA3AF', sport: '#3DDC84' };
+const ICON_PATH = {
+  p2n: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18"/>',
+  crea: '<path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/>',
+  admin: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',
+  perso: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+  sport: '<path d="M6 8v8M18 8v8M3 10v4M21 10v4M6 12h12"/>',
+  defi: '<path d="M12 2l3 7h7l-5.5 4.5L18.5 21 12 16.5 5.5 21l2-7.5L2 9h7z"/>',
+};
+const icon = (k, size = 16) => `<svg class="ic" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${POLE_COL[k] || '#C9B8FF'}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATH[k] || ICON_PATH.defi}</svg>`;
 const $ = s => document.querySelector(s);
-const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const S = { items: [], sport: [], config: {}, tab: localStorage.getItem('paul_tab') || 'home', range: 30, session: null, skip: 0, openProject: null, offline: false };
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const S = { items: [], sport: [], config: {}, defis: {}, timer: null, tab: 'home', range: 30, session: null, skip: 0, openProject: null, offline: false, scrub: null, showDone: false };
 
 /* ---------- dates ---------- */
 const ymd = d => d.toLocaleDateString('sv-SE');
 const today = () => ymd(new Date());
 const addDays = (s, n) => { const d = new Date(s + 'T12:00:00'); d.setDate(d.getDate() + n); return ymd(d); };
 const diff = (a, b) => Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 864e5);
-const dow = s => (new Date(s + 'T12:00:00').getDay() + 6) % 7; // 0 = lundi
+const dow = s => (new Date(s + 'T12:00:00').getDay() + 6) % 7;
 const fmtDay = s => new Date(s + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'short', day: '2-digit', month: '2-digit' });
+const fmtLong = s => new Date(s + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
 function rel(d) {
   if (!d) return '';
   const n = diff(today(), d);
@@ -115,7 +132,8 @@ function rel(d) {
   if (n < 7) return new Date(d + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'short' });
   return new Date(d + 'T12:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
 }
-const fmtMin = m => m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ' ' + String(m % 60).padStart(2, '0') : ''}` : `${m} min`;
+const fmtMin = m => m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ' ' + String(Math.round(m % 60)).padStart(2, '0') : ''}` : `${Math.round(m)} min`;
+const clock = ms => { const s = Math.max(0, Math.floor(ms / 1000)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = s % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0'); };
 function step(s, repeat) { const x = new Date(s + 'T12:00:00');
   if (repeat === 'daily') x.setDate(x.getDate() + 1); else if (repeat === 'weekly') x.setDate(x.getDate() + 7);
   else if (repeat === 'monthly') x.setMonth(x.getMonth() + 1); else if (repeat === 'yearly') x.setFullYear(x.getFullYear() + 1);
@@ -129,89 +147,132 @@ const prep = l => { for (const it of l) it._d = eff(it); return l; };
 const isTask = it => it.kind === 'task';
 const ready = it => !it.not_before || it.not_before <= today();
 const open = () => S.items.filter(it => isTask(it) && !it.done);
-const isProject = it => isTask(it) && it.hours;
+const projects = () => S.items.filter(it => it.kind === 'project');
 const doneOn = (it, day) => it.done && it.done_at && ymd(new Date(it.done_at)) === day;
+const byId = id => S.items.find(x => x.id === id);
+
+/* sport du jour (tâche virtuelle) */
+const SPORT_DAYS = [0, 2, 4];
+function sportToday() {
+  const t = today();
+  if (!SPORT_DAYS.includes(dow(t))) return null;
+  if (S.sport.some(x => x.day === t && x.seance)) return null;
+  const { type, lvl } = nextSeance();
+  return { id: '__sport', kind: 'task', virtual: true, title: `Séance de sport ${type} · niveau ${lvl}`, pole: 'sport', size_min: type === 'C' ? 30 : 20, _d: t, prio: true };
+}
+
+/* défi du jour */
+const DEFIS = ['20 min de DaVinci, sur n\'importe quel projet', '1 story Instagram', 'Trier 20 photos d\'un dossier en attente', 'Marche de 15 min dehors', 'Ranger 10 fichiers sur E: ou D:', 'Noter 3 idées de posts ou de vidéos', 'Répondre à un message en attente', '10 min d\'étirements', 'Préparer le matériel pour la prochaine sortie photo', 'Lire 10 min sur le guide de ton A6400'];
+function defiToday() {
+  const t = today(), rec = S.defis[t] || {};
+  const opts = open().filter(it => it.optional && ready(it)).map(it => ({ id: it.id, title: it.title.replace(/^\[SI MARGE\]\s*/i, ''), item: true }))
+    .concat(DEFIS.map((d, i) => ({ id: 'defi-' + i, title: d })));
+  const seed = [...t].reduce((a, c) => a * 31 + c.charCodeAt(0), 7) >>> 0;
+  const pick = opts[(seed + (rec.skip || 0)) % opts.length];
+  return { ...pick, done: !!rec.done, doneTitle: rec.title };
+}
 
 /* ---------- XP & niveau ---------- */
 const xpTask = it => ({ 15: 10, 30: 15, 60: 25, 90: 30, 120: 40 }[it.size_min] || 15) + (it.prio ? 5 : 0);
 function xpTotal() {
   let xp = 0;
   for (const it of S.items) {
-    if (isTask(it) && it.done) xp += isProject(it) ? 200 : xpTask(it);
+    if (isTask(it) && it.done) xp += it.hours ? 60 : xpTask(it);
     if (it.log) xp += Object.keys(it.log).length * 10;
-    for (const s of (it.steps || [])) if (s.done) xp += 25;
   }
+  for (const p of projects()) if (progress(p).pct === 100 && progress(p).total) xp += 100;
   xp += S.sport.filter(s => s.seance).length * 30;
+  xp += Object.values(S.defis).filter(d => d.done).length * 20;
   return xp;
 }
 function level(xp) { let n = 1, need = 250; while (xp >= need) { xp -= need; n++; need = 250 + (n - 1) * 100; } return { n, cur: xp, need }; }
 
 /* ---------- cours ---------- */
-function completions(day, pole) {
-  let n = 0;
+function doneList(day, pole) {
+  const out = [];
   for (const it of S.items) {
     if (pole && it.pole !== pole) continue;
-    if (doneOn(it, day)) n++;
-    if (it.log && it.log[day]) n++;
-    for (const s of (it.steps || [])) if (s.done && s.at && ymd(new Date(s.at)) === day) n++;
+    if (doneOn(it, day)) out.push(it.title);
+    if (it.log && it.log[day]) out.push(it.title);
   }
-  if (!pole || pole === 'sport') n += S.sport.filter(s => s.seance && s.day === day).length;
-  return n;
+  if (!pole || pole === 'sport') for (const s of S.sport) if (s.seance && s.day === day) out.push(`Séance de sport ${s.seance}`);
+  if (!pole && S.defis[day]?.done) out.push('Défi : ' + S.defis[day].title);
+  return out;
 }
-function overdue(day, pole) {
-  return S.items.filter(it => isTask(it) && !it.optional && (!pole || it.pole === pole) && it._d && it._d < day && ready(it) &&
-    (!it.done || (it.done_at && ymd(new Date(it.done_at)) >= day))).length;
+const completions = (day, pole) => doneList(day, pole).length;
+function lateList(day, pole) {
+  return S.items.filter(it => isTask(it) && !it.optional && (!pole || it.pole === pole) && it._d && it._d < day && (!it.not_before || it.not_before <= day) &&
+    (!it.done || (it.done_at && ymd(new Date(it.done_at)) >= day)));
 }
-function price(day, pole) { let d7 = 0; for (let i = 0; i < 7; i++) d7 += completions(addDays(day, -i), pole); return Math.max(10, 100 + 4 * d7 - 3 * overdue(day, pole)); }
+function price(day, pole) { let d7 = 0; for (let i = 0; i < 7; i++) d7 += completions(addDays(day, -i), pole); return Math.max(10, 100 + 4 * d7 - 3 * lateList(day, pole).length); }
 const series = (n, pole) => Array.from({ length: n }, (_, i) => price(addDays(today(), i - n + 1), pole));
 function todayRate() {
   const t = today(), done = completions(t);
-  const left = open().filter(it => ready(it) && !it.optional && it._d && it._d <= t).length;
+  const left = open().filter(it => ready(it) && !it.optional && it._d && it._d <= t).length + (sportToday() ? 1 : 0);
   return { done, total: done + left, pct: done + left ? Math.round(done / (done + left) * 100) : 100, left };
 }
-function rateOn(day) { // taux d'un jour passé (approx.) pour la variation
+function rateOn(day) {
   const done = completions(day);
-  const due = S.items.filter(it => isTask(it) && !it.optional && it._d && it._d <= day && (!it.done || (it.done_at && ymd(new Date(it.done_at)) >= day))).length;
+  const due = S.items.filter(it => isTask(it) && !it.optional && it._d && it._d <= day && (!it.not_before || it.not_before <= day) && (!it.done || (it.done_at && ymd(new Date(it.done_at)) >= day))).length;
   return done + due ? Math.round(done / (done + due) * 100) : 100;
 }
 function streak() { let n = 0, d = completions(today()) ? today() : addDays(today(), -1); while (completions(d) > 0) { n++; d = addDays(d, -1); } return n; }
 
-function spark(vals, w, h, fill = true) {
+function spark(vals, w, h, fill = true, id = '') {
   const min = Math.min(...vals), max = Math.max(...vals), r = max - min || 1;
-  const pts = vals.map((v, i) => [(i / (vals.length - 1)) * w, h - 4 - ((v - min) / r) * (h - 8)]);
+  const pts = vals.map((v, i) => [(i / Math.max(1, vals.length - 1)) * w, h - 6 - ((v - min) / r) * (h - 12)]);
   const line = pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' ');
   const col = vals.at(-1) >= vals[0] ? 'var(--up)' : 'var(--down)';
-  const id = 'g' + Math.random().toString(36).slice(2, 7);
-  return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true" style="display:block">
-    ${fill ? `<defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".22"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>
-    <path d="${line} L${w} ${h} L0 ${h} Z" fill="url(#${id})"/>` : ''}
-    <path d="${line}" fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round"/></svg>`;
+  const gid = 'g' + Math.random().toString(36).slice(2, 7);
+  return `<svg ${id ? `id="${id}"` : ''} width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true" style="display:block;touch-action:pan-y">
+    ${fill ? `<defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".22"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>
+    <path d="${line} L${w} ${h} L0 ${h} Z" fill="url(#${gid})"/>` : ''}
+    <path d="${line}" fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round"/>
+    ${id ? `<line id="${id}-x" x1="0" x2="0" y1="0" y2="${h}" stroke="#5F6773" stroke-dasharray="3 3" style="display:none"/><circle id="${id}-c" r="5" fill="${col}" stroke="#0A0B0D" stroke-width="2" style="display:none"/>` : ''}</svg>`;
+}
+
+/* ---------- projets ---------- */
+function children(p) { return S.items.filter(it => isTask(it) && it.project_id === p.id); }
+function progress(p) {
+  const ch = children(p), total = ch.length, done = ch.filter(x => x.done).length;
+  const openCh = ch.filter(x => !x.done), next = openCh.filter(x => x._d).sort((a, b) => a._d.localeCompare(b._d))[0];
+  const late = openCh.filter(x => x._d && x._d < today() && !x.optional).length;
+  return { total, done, pct: total ? Math.round(done / total * 100) : 0, next, late, open: openCh.length };
 }
 
 /* ---------- données ---------- */
 async function load() {
   const since = new Date(Date.now() - 400 * 864e5).toISOString();
-  const [a, b, c] = await Promise.all([
-    sb.from('items').select('*').or(`done.eq.false,done_at.gte.${since}`),
+  const [a, b, c, t] = await Promise.all([
+    sb.from('items').select('*').or(`done.eq.false,done_at.gte.${since},kind.eq.project`),
     sb.from('sport').select('*').order('day'),
-    sb.from('config').select('*').eq('key', 'main').maybeSingle(),
+    sb.from('config').select('*'),
+    sb.from('timer').select('*').maybeSingle(),
   ]);
   if (a.error) {
-    const cache = localStorage.getItem('paul_cache2');
-    if (cache) { const x = JSON.parse(cache); S.items = prep(x.items); S.sport = x.sport; S.offline = true; render(); }
+    const cache = localStorage.getItem('paul_cache3');
+    if (cache) { const x = JSON.parse(cache); S.items = prep(x.items); S.sport = x.sport || []; S.defis = x.defis || {}; S.offline = true; render(); }
     return;
   }
-  S.items = prep(a.data); S.sport = b.data || []; S.config = c.data?.value || {}; S.offline = false;
-  try { localStorage.setItem('paul_cache2', JSON.stringify({ items: S.items, sport: S.sport })); } catch {}
+  S.items = prep(a.data); S.sport = b.data || [];
+  const cfg = Object.fromEntries((c.data || []).map(r => [r.key, r.value]));
+  S.config = cfg.main || {}; S.defis = cfg.defis || {};
+  S.timer = t.data && t.data.start_at ? t.data : null;
+  if (S.timer) localStorage.setItem('paul_timer', JSON.stringify(S.timer)); else localStorage.removeItem('paul_timer');
+  S.offline = false;
+  try { localStorage.setItem('paul_cache3', JSON.stringify({ items: S.items, sport: S.sport, defis: S.defis })); } catch {}
   render();
+  handleDeepLink();
 }
 async function save(id, f) { const { error } = await sb.from('items').update(f).eq('id', id); if (error) toast('Pas enregistré : ' + error.message); return !error; }
+async function saveDefis() { await sb.from('config').upsert({ key: 'defis', value: S.defis }); }
 
 /* ---------- choix de LA tâche ---------- */
 function candidates() {
-  const t = today(), mere = S.config.lieu === 'mere';
+  const t = today(), mere = S.config.lieu === 'mere', h = new Date().getHours();
   const sc = it => {
     let s = 0; const d = it._d;
+    if (it.id === '__sport') return h >= 11 && h < 16 ? 70 : 30;
     if (it.fixed && d === t) s += 60;
     if (d && d < t) s += 45 + Math.min(diff(d, t), 15);
     else if (d === t) s += 40;
@@ -221,14 +282,16 @@ function candidates() {
     if (it.fixed && d > t) s -= 40;
     return s;
   };
-  return open().filter(it => ready(it) && !it.optional && it._d).map(it => [sc(it), it]).sort((a, b) => b[0] - a[0]).map(x => x[1]);
+  const list = open().filter(it => ready(it) && !it.optional && it._d);
+  const sp = sportToday(); if (sp) list.push(sp);
+  return list.map(it => [sc(it), it]).sort((a, b) => b[0] - a[0]).map(x => x[1]);
 }
 
 /* ---------- rendu ---------- */
 function header() {
   const lv = level(xpTotal());
   const d = new Date().toLocaleDateString('fr-FR', { weekday: 'short', day: '2-digit', month: '2-digit' });
-  return `<div class="top"><div style="display:flex;align-items:center;gap:10px"><span class="brand">PAUL</span><span class="pill">${d}</span>${S.offline ? '<span class="pill" style="color:var(--warn)">hors ligne</span>' : ''}</div>
+  return `<div class="top"><div style="display:flex;align-items:center;gap:10px"><button class="brand" id="settingsBtn" aria-label="Réglages">PAUL</button><span class="pill">${d}</span>${S.offline ? '<span class="pill" style="color:var(--warn)">hors ligne</span>' : ''}</div>
     <div class="lvl">Niv. ${lv.n}<div class="bar" style="width:56px"><div style="width:${Math.round(lv.cur / lv.need * 100)}%"></div></div></div></div>`;
 }
 function rowHTML(it, extra = '') {
@@ -236,14 +299,22 @@ function rowHTML(it, extra = '') {
   const right = it.fixed && it._d === t && it.remind_at ? new Date(it.remind_at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
     : late ? `<span class="down">${rel(it._d)}</span>` : it._d && it._d !== t ? `<span style="color:var(--warn)">${rel(it._d)}</span>` : it.size_min ? fmtMin(it.size_min) : '';
   return `<div class="row ${it.done ? 'done' : ''}"><button class="chk ${it.prio ? 'prio' : ''} ${it.done ? 'on' : ''}" data-done="${esc(it.id)}" aria-label="Cocher"></button>
-    <button class="t" style="text-align:left" data-edit="${esc(it.id)}">${esc(it.title)}</button><span class="r">${right}${extra}</span></div>`;
+    ${icon(it.pole)}<button class="t" style="text-align:left" data-edit="${esc(it.id)}">${esc(it.title)}</button><span class="r">${right}${extra}</span></div>`;
+}
+function pushBanner() {
+  if (!('Notification' in window) || !('serviceWorker' in navigator) || !('PushManager' in window)) return '';
+  if (Notification.permission === 'granted' && localStorage.getItem('paul_push') === '1') return '';
+  if (Notification.permission === 'denied') return `<div class="card" style="font-size:13px;color:var(--muted)">Notifications bloquées : autorise-les pour cette appli dans les réglages Android (Appli › Notifications).</div>`;
+  return `<div class="card" style="display:flex;align-items:center;gap:12px;border-color:#2a3a55"><div style="flex:1;font-size:13px">Active les notifications de l'appli : point du jour, rappels, fin de session.</div><button class="btn blue" style="padding:0 14px;height:40px;font-size:14px" id="pushBtn">Activer</button></div>`;
 }
 function viewHome() {
   const r = todayRate(), y = rateOn(addDays(today(), -1)), dp = r.pct - y;
   const s = series(14), p = s.at(-1), pp = s.at(-8) || s[0], pc = ((p - pp) / pp * 100);
-  const c = candidates(); const now = c.length ? c[S.skip % c.length] : null;
-  const timer = JSON.parse(localStorage.getItem('paul_timer') || 'null');
-  let html = header() + `
+  const tm = S.timer;
+  const c = candidates();
+  let now = tm ? (tm.item_id === '__sport' ? sportToday() : byId(tm.item_id)) : null;
+  if (!now) now = c.length ? c[S.skip % c.length] : null;
+  let html = header() + pushBanner() + `
   <div class="pad" style="padding-top:18px;display:flex;justify-content:space-between;align-items:flex-end">
     <div><div style="font-size:12px;color:var(--muted)">Taux du jour</div>
       <div style="display:flex;align-items:baseline;gap:10px;margin-top:2px"><div class="big">${r.pct}<span style="font-size:28px;color:var(--muted)">%</span></div>
@@ -251,27 +322,38 @@ function viewHome() {
       <div style="font-size:12px;color:var(--muted);margin-top:6px">${r.done} faite${r.done > 1 ? 's' : ''} sur ${r.total} · cours <span class="mono" style="color:var(--text)">${p}</span> <span class="mono ${pc >= 0 ? 'up' : 'down'}">${pc >= 0 ? '+' : ''}${pc.toFixed(1).replace('.', ',')} %</span></div></div>
     <button data-tab="stats" aria-label="Voir les stats">${spark(s, 120, 56)}</button></div>`;
   if (now) {
-    const running = timer && timer.id === now.id;
-    const chips = [`<span class="chip blue">${POLES[now.pole]}</span>`];
+    const running = tm && (tm.item_id === now.id);
+    const chips = [`<span class="chip" style="display:inline-flex;gap:5px;align-items:center">${icon(now.pole, 12)}${POLES[now.pole]}</span>`];
+    if (now.project_id && byId(now.project_id)) chips.push(`<span class="chip">${esc(byId(now.project_id).title)}</span>`);
     if (now.size_min) chips.push(`<span class="chip">${fmtMin(now.size_min)}</span>`);
-    if (now._d) chips.push(`<span class="chip ${now._d < today() ? 'red' : now._d <= addDays(today(), 2) ? 'orange' : ''}">${now.fixed ? '' : 'deadline '}${now._d < today() ? rel(now._d) : fmtDay(now._d)}</span>`);
-    html += `<div class="card"><div style="display:flex;justify-content:space-between"><span class="kicker">MAINTENANT</span><span class="mono" style="font-size:11px;color:var(--muted)">+${isProject(now) ? 25 : xpTask(now)} XP</span></div>
-      <button data-edit="${esc(now.id)}" style="text-align:left;display:block;font-size:19px;font-weight:600;line-height:1.3;margin-top:10px">${esc(now.title)}</button>
+    if (now._d && !now.virtual) chips.push(`<span class="chip ${now._d < today() ? 'red' : now._d <= addDays(today(), 2) ? 'orange' : ''}">${now.fixed ? '' : 'deadline '}${now._d < today() ? rel(now._d) : fmtDay(now._d)}</span>`);
+    const el = running ? Date.now() - new Date(tm.start_at) : 0, goal = running ? new Date(tm.end_at) - new Date(tm.start_at) : 0;
+    html += `<div class="card" ${running ? 'style="border-color:#215c3c"' : ''}><div style="display:flex;justify-content:space-between"><span class="kicker" ${running ? 'style="color:var(--up)"' : ''}>${running ? 'EN SESSION' : 'MAINTENANT'}</span><span class="mono" style="font-size:11px;color:var(--muted)">+${now.virtual ? 30 : xpTask(now)} XP</span></div>
+      <button ${now.virtual ? 'data-tab="sport"' : `data-edit="${esc(now.id)}"`} style="text-align:left;display:block;font-size:19px;font-weight:600;line-height:1.3;margin-top:10px">${esc(now.title)}</button>
       <div class="chips" style="margin-top:12px">${chips.join('')}</div>
-      <div style="display:flex;gap:8px;margin-top:14px">
-        ${running ? `<button class="btn main" style="flex:1" id="timerBtn">${timerLabel(timer)}</button><button class="btn ghost sq" data-done="${esc(now.id)}" aria-label="Fait">✓</button>`
-        : `<button class="btn main" style="flex:1" data-start="${esc(now.id)}">Commencer · ${fmtMin(Math.min(now.size_min || 30, 30))}</button>
-           <button class="btn ghost sq" id="skip" aria-label="Une autre tâche"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M17 1l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="M7 23l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg></button>`}
-      </div></div>`;
+      ${running ? `<div style="display:flex;align-items:baseline;gap:10px;margin-top:14px"><div class="mono" id="clock" style="font-size:40px;font-weight:600">${clock(el)}</div><div class="mono muted" style="font-size:12px" id="clockGoal">${el >= goal ? 'objectif atteint · ça continue' : 'objectif ' + fmtMin(goal / 6e4)}</div></div>
+        <div class="prog" style="margin-top:8px"><div id="clockBar" style="width:${Math.min(100, el / goal * 100)}%"></div></div>
+        <div style="display:flex;gap:8px;margin-top:14px"><button class="btn main" style="flex:1" id="stopBtn">Terminer la session</button></div>`
+      : `<div style="display:flex;gap:8px;margin-top:14px">
+        ${now.virtual ? `<button class="btn main" style="flex:1" id="sportStart">Lancer la séance · ${now.size_min} min</button>` : `<button class="btn main" style="flex:1" data-start="${esc(now.id)}">Commencer · ${fmtMin(Math.min(now.size_min || 30, 30))}</button>`}
+        <button class="btn ghost sq" id="skip" aria-label="Une autre tâche"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M17 1l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="M7 23l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg></button></div>`}
+      </div>`;
   }
   const t = today();
   const list = open().filter(it => ready(it) && !it.optional && it._d && it._d <= t && (!now || it.id !== now.id))
     .sort((a, b) => (b.fixed && b._d === t) - (a.fixed && a._d === t) || b.prio - a.prio || a._d.localeCompare(b._d));
+  const sp = sportToday(); if (sp && (!now || now.id !== '__sport')) list.unshift(sp);
   const doneT = S.items.filter(it => doneOn(it, t));
-  const leftMin = list.reduce((m, it) => m + (it.size_min || 30), 0) + (now ? now.size_min || 30 : 0);
+  const sportDone = S.sport.find(x => x.day === t && x.seance);
+  const leftMin = list.reduce((m, it) => m + (it.size_min || 30), 0) + (now && !(tm && tm.item_id === now.id) ? now.size_min || 30 : 0);
   html += `<div class="sec"><h2>Aujourd'hui</h2><span class="mono muted" style="font-size:12px">${r.done}/${r.total} · ${fmtMin(leftMin)} restantes</span></div>
-    <div class="list">${list.map(it => rowHTML(it)).join('')}${doneT.map(it => rowHTML(it, ` <span class="up">+${xpTask(it)}</span>`)).join('')}</div>`;
+    <div class="list">${list.map(it => rowHTML(it)).join('')}${sportDone ? rowHTML({ id: '__sportdone', title: `Séance de sport ${sportDone.seance}`, pole: 'sport', done: true }, ' <span class="up">+30</span>') : ''}${doneT.map(it => rowHTML(it, ` <span class="up">+${xpTask(it)}</span>`)).join('')}</div>`;
   if (!list.length && !doneT.length) html += `<div class="empty">Rien d'autre aujourd'hui. Avance un projet de fond ou prends de l'avance.</div>`;
+  const d = defiToday();
+  html += `<div class="card" style="background:#17132A;border-color:#2C2450">
+    <div style="display:flex;justify-content:space-between"><span class="kicker" style="color:var(--xpt);display:flex;gap:6px;align-items:center">${icon('defi', 13)}DÉFI DU JOUR · OPTIONNEL</span><span class="mono" style="font-size:11px;color:var(--xpt)">+20 XP</span></div>
+    <div style="font-size:15px;font-weight:600;margin-top:8px;${d.done ? 'text-decoration:line-through;color:#8f86b3' : ''}">${esc(d.done ? d.doneTitle : d.title)}</div>
+    ${d.done ? '<div style="font-size:12px;color:#B3A8D9;margin-top:6px">Relevé. Bien joué.</div>' : `<div style="display:flex;gap:8px;margin-top:12px"><button class="btn" style="flex:1;height:42px;background:#2C2450;color:#E4DCFF" id="defiOk">Défi relevé</button><button class="btn" style="height:42px;padding:0 14px;color:#B3A8D9" id="defiSkip">Un autre</button></div>`}</div>`;
   const soon = open().filter(it => it._d > t && it._d <= addDays(t, 7) && !it.optional).length;
   html += `<button class="link" id="allBtn">Voir tout (${soon} cette semaine, ${open().length} au total) →</button>`;
   return html;
@@ -279,7 +361,7 @@ function viewHome() {
 function viewStats() {
   const n = S.range, s = series(n), now = s.at(-1), d = now - s[0], pct = d / s[0] * 100;
   let rates = 0, cnt = 0, mins = 0;
-  for (let i = 0; i < Math.min(n, 30); i++) { const day = addDays(today(), -i); rates += rateOn(day); cnt++; }
+  for (let i = 0; i < Math.min(n, 30); i++) { rates += rateOn(addDays(today(), -i)); cnt++; }
   for (const it of S.items) {
     if (it.done && it.done_at && diff(ymd(new Date(it.done_at)), today()) < n) mins += it.size_min || 30;
     for (const [day, m] of Object.entries(it.session_log || {})) if (diff(day, today()) < n) mins += m;
@@ -289,17 +371,16 @@ function viewStats() {
   const poles = Object.entries(POLES).map(([k, name]) => {
     const ps = series(Math.min(n, 30), k), v = ((ps.at(-1) - ps[0]) / ps[0] * 100);
     let done = 0; for (let i = 0; i < n; i++) done += completions(addDays(today(), -i), k);
-    const op = k === 'sport' ? null : open().filter(it => it.pole === k).length;
-    const info = k === 'sport' ? `${S.sport.filter(x => x.seance && diff(x.day, today()) < 7).length} séance(s) cette semaine` : `${done} faites · ${op} ouvertes`;
-    return `<div class="row"><div class="mono" style="width:52px;font-size:12px;font-weight:600;letter-spacing:.06em">${name}</div>${spark(ps, 70, 24, false)}
+    const info = k === 'sport' ? `${S.sport.filter(x => x.seance && diff(x.day, today()) < 7).length} séance(s) cette semaine` : `${done} faites · ${open().filter(it => it.pole === k).length} ouvertes`;
+    return `<div class="row">${icon(k)}<div class="mono" style="width:50px;font-size:12px;font-weight:600;letter-spacing:.06em">${name}</div>${spark(ps, 64, 24, false)}
       <div style="flex:1;font-size:12px;color:var(--muted)">${info}</div><div class="mono ${v > 0 ? 'up' : v < 0 ? 'down' : 'muted'}" style="font-size:13px">${v > 0 ? '+' : ''}${v.toFixed(1).replace('.', ',')} %</div></div>`;
   }).join('');
+  const W = Math.min(innerWidth, 520);
   return `<div class="top"><div style="font-size:20px;font-weight:600">Stats</div>
     <div class="seg">${[[7, '7 j'], [30, '30 j'], [365, 'Année']].map(([k, l]) => `<button class="${S.range === k ? 'on' : ''}" data-range="${k}">${l}</button>`).join('')}</div></div>
-    <div class="pad" style="padding-top:16px"><div style="font-size:12px;color:var(--muted)">Cours de Paul</div>
-      <div style="display:flex;align-items:baseline;gap:10px"><div class="mono" style="font-size:40px;font-weight:600;letter-spacing:-.03em">${now}</div>
-      <div class="mono ${d >= 0 ? 'up' : 'down'}" style="font-size:14px">${d >= 0 ? '▲ +' : '▼ '}${d} (${pct >= 0 ? '+' : ''}${pct.toFixed(1).replace('.', ',')} %) sur ${n === 365 ? '1 an' : n + ' j'}</div></div></div>
-    <div style="padding:8px 0 0">${spark(s, Math.min(innerWidth, 520), 150)}</div>
+    <div class="pad" style="padding-top:16px;min-height:118px" id="scrubInfo">${scrubInfo(n - 1, s)}</div>
+    <div style="padding:8px 0 0;position:relative">${spark(s, W, 160, true, 'chart')}</div>
+    <div class="pad muted" style="font-size:11px;padding-top:4px">Glisse le doigt sur la courbe pour voir chaque jour.</div>
     <div class="tiles"><div class="tile"><div class="l">Taux moyen</div><div class="v">${Math.round(rates / cnt)} %</div></div>
       <div class="tile"><div class="l">Série</div><div class="v">${streak()} j</div></div>
       <div class="tile"><div class="l">Temps</div><div class="v">${Math.round(mins / 60)} h</div></div></div>
@@ -308,49 +389,70 @@ function viewStats() {
       <div style="flex:1"><div style="font-size:13px;font-weight:600;color:#E4DCFF">Niveau ${lv.n} · ${lv.cur} / ${lv.need} XP</div>
       <div style="font-size:12px;color:#B3A8D9;margin-top:2px">${streak() >= 3 ? `Série en cours : ${streak()} jours d'affilée` : 'Coche au moins une tâche par jour pour lancer une série'}</div></div></div>`;
 }
-function viewProjects() {
-  if (S.openProject) return viewProject(S.items.find(x => x.id === S.openProject));
-  const ps = S.items.filter(it => isProject(it) && !it.done).sort((a, b) => (a._d || '9999').localeCompare(b._d || '9999'));
-  return `<div class="top"><div style="font-size:20px;font-weight:600">Projets</div><span class="mono muted" style="font-size:12px">${ps.length} en cours</span></div>
-    <div style="padding-top:6px">${ps.map(p => {
-      const pct = Math.min(100, Math.round((p.done_min || 0) / (p.hours * 60) * 100));
-      const st = projectStatus(p);
-      return `<button class="card" style="display:block;width:calc(100% - 32px);text-align:left" data-project="${esc(p.id)}">
-        <div style="display:flex;justify-content:space-between"><span class="kicker" style="color:var(--muted)">${POLES[p.pole]}</span><span class="mono" style="font-size:11px;color:${st.col}">${st.label}</span></div>
-        <div style="font-size:16px;font-weight:600;margin-top:6px">${esc(shortTitle(p.title))}</div>
-        <div style="display:flex;align-items:center;gap:10px;margin-top:10px"><div class="prog" style="flex:1"><div style="width:${pct}%"></div></div>
-        <span class="mono muted" style="font-size:11px">${fmtMin(p.done_min || 0)} / ${p.hours} h</span></div></button>`;
-    }).join('') || '<div class="empty">Aucun gros projet. Un projet = une tâche avec un budget en heures.</div>'}</div>`;
+function scrubInfo(i, s) {
+  const n = s.length, day = addDays(today(), i - n + 1), v = s[i], prev = i > 0 ? s[i - 1] : v, dd = v - prev;
+  const dl = doneList(day), late = lateList(day).length;
+  return `<div style="font-size:12px;color:var(--muted)">${i === n - 1 ? "Aujourd'hui" : fmtLong(day)}</div>
+    <div style="display:flex;align-items:baseline;gap:10px"><div class="mono" style="font-size:40px;font-weight:600;letter-spacing:-.03em">${v}</div>
+    <div class="mono ${dd >= 0 ? 'up' : 'down'}" style="font-size:14px">${dd >= 0 ? '▲ +' : '▼ '}${dd} sur la journée</div></div>
+    <div style="font-size:12px;color:var(--muted);margin-top:2px">${dl.length} faite${dl.length > 1 ? 's' : ''} · ${late} en retard · taux ${rateOn(day)} %</div>
+    ${dl.length ? `<div style="font-size:12px;color:#C7CDD6;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${dl.slice(0, 3).map(esc).join(' · ')}${dl.length > 3 ? ` · +${dl.length - 3}` : ''}</div>` : ''}`;
 }
-const shortTitle = t => t.split(/ : | — /)[0];
-function projectStatus(p) {
-  if (!p._d) return { label: 'sans date', col: 'var(--muted)' };
-  const left = p.hours * 60 - (p.done_min || 0), days = Math.max(0, diff(today(), p._d));
-  if (p._d < today()) return { label: 'en retard', col: 'var(--down)' };
-  const perDay = left / Math.max(1, days);
-  return perDay > 180 ? { label: 'serré', col: 'var(--warn)' } : { label: 'dans les temps', col: 'var(--up)' };
+function bindChart() {
+  const svg = $('#chart'); if (!svg) return;
+  const s = series(S.range), n = s.length, w = +svg.getAttribute('width'), h = +svg.getAttribute('height');
+  const min = Math.min(...s), max = Math.max(...s), r = max - min || 1;
+  const show = x => {
+    const i = Math.max(0, Math.min(n - 1, Math.round(x / w * (n - 1))));
+    const px = i / Math.max(1, n - 1) * w, py = h - 6 - ((s[i] - min) / r) * (h - 12);
+    const l = $('#chart-x'), c = $('#chart-c');
+    l.setAttribute('x1', px); l.setAttribute('x2', px); l.style.display = ''; c.setAttribute('cx', px); c.setAttribute('cy', py); c.style.display = '';
+    $('#scrubInfo').innerHTML = scrubInfo(i, s);
+  };
+  const pos = e => { const b = svg.getBoundingClientRect(); return (e.touches ? e.touches[0].clientX : e.clientX) - b.left; };
+  svg.addEventListener('pointerdown', e => { show(pos(e)); svg.setPointerCapture(e.pointerId); });
+  svg.addEventListener('pointermove', e => { if (e.buttons || e.pointerType === 'touch') show(pos(e)); });
+  svg.addEventListener('touchmove', e => { show(pos(e)); e.preventDefault(); }, { passive: false });
+}
+function viewProjects() {
+  if (S.openProject) return viewProject(S.openProject === '__divers' ? null : byId(S.openProject));
+  const ps = projects().map(p => ({ p, g: progress(p) })).filter(x => x.g.open || x.g.total === 0)
+    .sort((a, b) => (a.g.next?._d || '9999').localeCompare(b.g.next?._d || '9999'));
+  const finished = projects().map(p => ({ p, g: progress(p) })).filter(x => x.g.total && !x.g.open);
+  const divers = open().filter(it => !it.project_id);
+  const card = ({ p, g }) => `<button class="card pcard" data-project="${esc(p.id)}">
+      <div style="display:flex;align-items:center;gap:10px">${icon(p.pole, 18)}<div style="flex:1;min-width:0;font-size:16px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(p.title)}</div>
+      <div class="mono" style="font-size:22px;font-weight:600">${g.pct}<span style="font-size:13px;color:var(--muted)"> %</span></div></div>
+      <div class="prog" style="margin-top:10px"><div style="width:${g.pct}%;background:${POLE_COL[p.pole]}"></div></div>
+      <div style="display:flex;justify-content:space-between;margin-top:8px;font-size:12px;color:var(--muted)"><span>${g.done}/${g.total} tâches${g.late ? ` · <span class="down">${g.late} en retard</span>` : ''}</span>
+      <span>${g.next ? 'prochaine : ' + rel(g.next._d) : ''}</span></div></button>`;
+  return `<div class="top"><div style="font-size:20px;font-weight:600">Projets</div><button class="btn ghost" style="height:38px;padding:0 12px;font-size:13px" id="newProject">+ Projet</button></div>
+    <div style="padding-top:4px">${ps.map(card).join('')}
+    ${divers.length ? `<button class="card pcard" data-project="__divers"><div style="display:flex;align-items:center;gap:10px">${icon('perso', 18)}<div style="flex:1;font-size:16px;font-weight:600">Divers (hors projet)</div><span class="mono muted">${divers.length}</span></div></button>` : ''}
+    ${finished.length ? `<div class="sec"><h2>Terminés</h2></div>${finished.map(card).join('')}` : ''}</div>`;
 }
 function viewProject(p) {
-  if (!p) { S.openProject = null; return viewProjects(); }
-  const pct = Math.min(100, Math.round((p.done_min || 0) / (p.hours * 60) * 100)), st = projectStatus(p);
-  const left = Math.max(0, p.hours * 60 - (p.done_min || 0)), sess = p.size_min || 120;
-  const steps = p.steps || [], timer = JSON.parse(localStorage.getItem('paul_timer') || 'null');
+  const ch = p ? children(p) : open().filter(it => !it.project_id);
+  const g = p ? progress(p) : null;
+  const openCh = ch.filter(x => !x.done).sort((a, b) => (a._d || '9999').localeCompare(b._d || '9999') || b.prio - a.prio);
+  const doneCh = ch.filter(x => x.done).sort((a, b) => (b.done_at || '').localeCompare(a.done_at || ''));
+  const big = openCh.filter(x => x.hours);
   return `<div class="top" style="justify-content:flex-start;gap:6px;padding-left:8px"><button id="back" aria-label="Retour" style="width:44px;height:44px;display:grid;place-items:center;color:#C7CDD6">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 18l-6-6 6-6"/></svg></button><span class="kicker" style="color:var(--muted)">${POLES[p.pole]} · GROS PROJET</span></div>
-    <div class="pad" style="padding-top:6px"><button data-edit="${esc(p.id)}" style="text-align:left;font-size:24px;font-weight:700;line-height:1.2">${esc(shortTitle(p.title))}</button>
-      <div style="font-size:13px;color:var(--muted);margin-top:4px">${esc(p.title.slice(shortTitle(p.title).length).replace(/^ : | — /, '')) || `Budget ${p.hours} h`}</div></div>
-    <div class="card"><div style="display:flex;justify-content:space-between;align-items:baseline"><div class="mono" style="font-size:34px;font-weight:600">${pct}<span style="font-size:18px;color:var(--muted)"> %</span></div>
-      <div class="mono muted" style="font-size:12px">${fmtMin(p.done_min || 0)} / ${p.hours} h</div></div>
-      <div class="prog" style="margin-top:10px"><div style="width:${pct}%"></div></div>
-      <div style="display:flex;justify-content:space-between;margin-top:10px;font-size:12px"><span style="color:${st.col}">${st.label[0].toUpperCase() + st.label.slice(1)}</span>
-      <span class="muted">reste ${fmtMin(left)}${p._d ? ' · ' + rel(p._d) : ''}</span></div></div>
-    <div class="sec"><h2>Étapes</h2><span class="mono muted" style="font-size:12px">${steps.filter(s => s.done).length}/${steps.length}</span></div>
-    <div class="list">${steps.map((s, i) => `<div class="row ${s.done ? 'done' : ''}"><button class="chk ${s.done ? 'on' : ''}" data-step="${i}" aria-label="Cocher l'étape"></button><span class="t">${esc(s.t)}</span>
-      <button class="r" data-delstep="${i}" aria-label="Retirer l'étape" style="padding:6px">✕</button></div>`).join('')}
-      <div class="row"><input id="newStep" placeholder="Ajouter une étape (ex. Étalonnage)" style="background:transparent;border:0;padding:4px 0"><button class="btn blue sq" id="addStep" style="height:40px;width:40px;flex-basis:40px" aria-label="Ajouter l'étape">+</button></div></div>
-    <div style="display:flex;gap:8px;padding:16px 16px 0">${timer && timer.id === p.id ? `<button class="btn main" style="flex:1" id="timerBtn">${timerLabel(timer)}</button>`
-      : `<button class="btn main" style="flex:1" data-start="${esc(p.id)}">Lancer une session · ${fmtMin(Math.min(sess, left || sess))}</button>`}</div>
-    <div class="pad" style="padding-top:10px;font-size:12px;color:var(--muted)">Chaque étape finie : <span class="mono" style="color:var(--xpt)">+25 XP</span> · projet fini : <span class="mono" style="color:var(--xpt)">+200 XP</span></div>`;
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 18l-6-6 6-6"/></svg></button><span class="kicker" style="color:var(--muted)">${p ? POLES[p.pole] + ' · PROJET' : 'HORS PROJET'}</span>
+      ${p ? `<button id="editProject" class="mono muted" style="margin-left:auto;padding:10px 16px;font-size:12px">Modifier</button>` : ''}</div>
+    <div class="pad" style="padding-top:6px;display:flex;align-items:center;gap:10px">${icon(p ? p.pole : 'perso', 22)}<div style="font-size:24px;font-weight:700;line-height:1.2">${esc(p ? p.title : 'Divers')}</div></div>
+    ${g ? `<div class="card"><div style="display:flex;justify-content:space-between;align-items:baseline"><div class="mono" style="font-size:40px;font-weight:600">${g.pct}<span style="font-size:18px;color:var(--muted)"> %</span></div>
+      <div class="mono muted" style="font-size:12px">${g.done}/${g.total} tâches</div></div>
+      <div class="prog" style="margin-top:10px"><div style="width:${g.pct}%;background:${POLE_COL[p.pole]}"></div></div>
+      <div style="display:flex;justify-content:space-between;margin-top:10px;font-size:12px"><span class="${g.late ? 'down' : 'up'}">${g.late ? g.late + ' en retard' : 'À jour'}</span>
+      <span class="muted">${g.next ? 'prochaine échéance : ' + fmtDay(g.next._d) : 'pas d\'échéance'}</span></div></div>` : ''}
+    ${big.map(b => { const pc = Math.min(100, Math.round((b.done_min || 0) / (b.hours * 60) * 100));
+      return `<div class="card" style="padding:12px 14px"><div style="display:flex;justify-content:space-between;font-size:13px"><button data-edit="${esc(b.id)}" style="text-align:left;flex:1;font-weight:600">${esc(b.title.split(/ : | — /)[0])}</button><span class="mono muted">${fmtMin(b.done_min || 0)} / ${b.hours} h</span></div>
+        <div class="prog" style="margin-top:8px;height:6px"><div style="width:${pc}%"></div></div></div>`; }).join('')}
+    <div class="sec"><h2>À faire</h2><span class="mono muted" style="font-size:12px">${openCh.length}</span></div>
+    <div class="list">${openCh.map(it => rowHTML(it)).join('') || '<div class="empty" style="padding-left:4px">Tout est fait.</div>'}
+      <div class="row"><input id="newTask" placeholder="Ajouter une tâche au projet (ex. Miniature vendredi 30 min)" style="background:transparent;border:0;padding:4px 0"><button class="btn blue sq" id="addTask" style="height:40px;width:40px;flex-basis:40px" aria-label="Ajouter">+</button></div></div>
+    ${doneCh.length ? `<button class="link" id="toggleDone">${S.showDone ? 'Masquer' : 'Voir'} les ${doneCh.length} terminées</button>${S.showDone ? `<div class="list">${doneCh.map(it => rowHTML(it)).join('')}</div>` : ''}` : ''}`;
 }
 
 /* ---------- sport ---------- */
@@ -360,7 +462,7 @@ const EX = {
   C: [['Vélo ou marche rapide', 25, 'm'], ['Étirements (ischios, quadriceps, mollets)', 5, 'm']],
 };
 function nextSeance() {
-  const last = [...S.sport].reverse().find(s => ['A', 'B', 'C'].includes(s.seance));
+  const last = [...S.sport].reverse().find(s => ['A', 'B', 'C'].includes(s.seance) && s.day < today());
   const type = !last ? 'A' : { A: 'B', B: 'C', C: 'A' }[last.seance];
   const prev = [...S.sport].reverse().find(s => s.seance === type);
   let lvl = prev?.niveau || 1;
@@ -370,21 +472,20 @@ function nextSeance() {
 }
 const exAmount = ([, base, u], lvl) => u === 'r' ? `3 × ${base + 2 * (lvl - 1)}` : u === 's' ? `3 × ${base + 5 * (lvl - 1)} s` : `${base + 5 * (lvl - 1)} min`;
 function viewSport() {
-  const t = today(), mon = addDays(t, -dow(t)), plan = [0, 2, 4];
+  const t = today(), mon = addDays(t, -dow(t));
   const days = Array.from({ length: 7 }, (_, i) => { const d = addDays(mon, i), s = S.sport.find(x => x.day === d && x.seance);
-    return `<div><div style="${d === t ? 'color:var(--text)' : ''}">${'LMMJVSD'[i]}</div><div class="d ${s ? 'ok' : ''} ${d === t ? 'today' : ''} ${!s && plan.includes(i) && d > t ? 'plan' : ''}"></div></div>`; }).join('');
+    return `<div><div style="${d === t ? 'color:var(--text)' : ''}">${'LMMJVSD'[i]}</div><div class="d ${s ? 'ok' : ''} ${d === t ? 'today' : ''} ${!s && SPORT_DAYS.includes(i) && d > t ? 'plan' : ''}"></div></div>`; }).join('');
   const { type, lvl } = nextSeance(), done = S.sport.find(x => x.day === t && x.seance);
   const week = S.sport.filter(x => x.seance && x.day >= mon).length;
   const last = S.sport.filter(x => x.energie).slice(-6);
   const en = last.length ? (last.reduce((a, x) => a + x.energie, 0) / last.length).toFixed(1).replace('.', ',') : '–';
   const g = [...S.sport].reverse().find(x => x.genou != null)?.genou;
   const weights = S.sport.filter(x => x.poids), hideW = localStorage.getItem('paul_hideW') === '1';
-  const dur = type === 'C' ? 30 : 20;
   return `<div class="top"><div style="font-size:20px;font-weight:600">Sport</div><span class="mono muted" style="font-size:12px">lun · mer · ven · midi</span></div>
     <div class="week">${days}</div>
     <div class="card"><div style="display:flex;justify-content:space-between"><span class="kicker">${done ? 'FAIT AUJOURD\'HUI' : `SÉANCE ${type} · NIVEAU ${lvl}`}</span><span class="mono muted" style="font-size:11px">+30 XP</span></div>
       <div style="font-size:19px;font-weight:600;margin-top:8px">${type === 'C' ? 'Cardio doux + étirements' : 'Renfo doux, genou protégé'}</div>
-      <div style="font-size:13px;color:var(--muted);margin-top:4px">${dur} min · ${type === 'C' ? 'vélo ou dehors' : 'au sol, sans matériel'}</div>
+      <div style="font-size:13px;color:var(--muted);margin-top:4px">${type === 'C' ? 30 : 20} min · ${type === 'C' ? 'vélo ou dehors' : 'au sol, sans matériel'}</div>
       <div style="margin-top:10px">${EX[type].map(e => `<div class="ex"><span>${e[0]}</span><span class="mono muted" style="font-size:12px">${exAmount(e, lvl)}</span></div>`).join('')}</div>
       <button class="btn main" style="width:100%;margin-top:12px" id="sportStart">${done ? 'Refaire / modifier' : 'Lancer la séance'}</button></div>
     <div class="tiles"><div class="tile"><div class="l">Semaine</div><div class="v">${week}/3</div></div>
@@ -392,8 +493,8 @@ function viewSport() {
       <div class="tile"><div class="l">Genou</div><div class="v" style="color:${g == null ? 'var(--muted)' : g === 0 ? 'var(--up)' : g === 1 ? 'var(--warn)' : 'var(--down)'}">${g == null ? '–' : ['OK', 'gêne', 'douleur', 'stop'][g]}</div></div></div>
     <div class="card" style="display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:14px;margin-top:12px">
       <div style="flex:1"><div style="font-size:11px;color:var(--muted)">Tendance poids</div>
-      <div class="mono" style="font-size:14px;margin-top:3px;color:${hideW ? 'var(--muted)' : 'var(--up)'}">${hideW ? 'masqué' : weights.length < 2 ? 'ajoute une 2e pesée pour voir la tendance' : weights.at(-1).poids <= weights[0].poids ? '▼ en baisse' : '▲ en hausse'}</div></div>
-      ${!hideW && weights.length >= 2 ? spark(weights.map(w => -w.poids), 90, 30, false) : ''}
+      <div class="mono" style="font-size:13px;margin-top:3px;color:${hideW ? 'var(--muted)' : 'var(--up)'}">${hideW ? 'masqué' : weights.length < 2 ? '2e pesée pour la tendance' : weights.at(-1).poids <= weights[0].poids ? '▼ en baisse' : '▲ en hausse'}</div></div>
+      ${!hideW && weights.length >= 2 ? spark(weights.map(w => -w.poids), 80, 30, false) : ''}
       <button id="weighBtn" class="btn ghost" style="height:40px;padding:0 12px;font-size:13px">Pesée</button>
       <button id="hideW" style="height:40px;padding:0 6px;color:var(--muted);font-size:12px">${hideW ? 'Afficher' : 'Masquer'}</button></div>
     <div class="pad" style="padding-top:12px;font-size:12px;color:var(--muted)">Après chaque séance : énergie (1-5) et genou (0-3). La suivante s'adapte toute seule. Exercices à caler sur ta routine validée par le kiné.</div>`;
@@ -406,6 +507,8 @@ function render() {
   $('#app').innerHTML = views[S.tab]() + dock();
   scrollTo(0, y);
   const q = $('#quick'); if (q) { q.value = S.quickDraft || ''; q.oninput = () => { S.quickDraft = q.value; preview(); }; q.onkeydown = e => { if (e.key === 'Enter') quickAdd(); }; preview(); }
+  const nt = $('#newTask'); if (nt) nt.onkeydown = e => { if (e.key === 'Enter') addToProject(); };
+  if (S.tab === 'stats') bindChart();
 }
 function dock() {
   const tabs = [['home', 'Accueil'], ['stats', 'Stats'], ['projects', 'Projets'], ['sport', 'Sport']];
@@ -452,23 +555,32 @@ function preview() {
   el.innerHTML = [`<span class="chip blue">${POLES[r.pole]}</span>`, r.date ? `<span class="chip ${r.fixed ? 'orange' : ''}">${r.fixed ? 'le ' : 'avant '}${fmtDay(r.date)}${r.time ? ' ' + r.time : ''}</span>` : '<span class="chip">sans date</span>',
     r.hours ? `<span class="chip">projet ${r.hours} h</span>` : r.size ? `<span class="chip">${fmtMin(r.size)}</span>` : '', r.prio ? '<span class="chip orange">★ prio</span>' : ''].join('');
 }
-async function quickAdd() {
-  const v = (S.quickDraft || '').trim(); if (!v) return;
-  const r = parse(v); if (!r.title) return toast('Il manque le titre.');
-  const row = { id: `${r.pole}-${Date.now().toString(36)}`, kind: 'task', title: r.title, pole: r.pole, prio: r.prio, size_min: r.size || 30, hours: r.hours, source: 'appli' };
+async function insertParsed(v, project) {
+  const r = parse(v); if (!r.title) { toast('Il manque le titre.'); return false; }
+  const row = { id: `${r.pole}-${Date.now().toString(36)}`, kind: 'task', title: r.title, pole: project ? project.pole : r.pole, prio: r.prio, size_min: r.size || 30, hours: r.hours, source: 'appli', project_id: project ? project.id : null };
   if (r.fixed) { row.due = r.date; row.fixed = true; } else if (r.date) row.deadline = r.date;
   if (r.time) row.remind_at = new Date(`${r.date}T${r.time}:00`).toISOString();
   const { data, error } = await sb.from('items').insert(row).select().single();
-  if (error) return toast('Pas enregistré : ' + error.message);
-  S.items.push(prep([data])[0]); S.quickDraft = ''; render();
+  if (error) { toast('Pas enregistré : ' + error.message); return false; }
+  S.items.push(prep([data])[0]);
   toast(`Ajouté${r.date ? ' · ' + rel(r.date) : ''}${r.time ? ' · notif à ' + r.time : ''}`);
+  return true;
+}
+async function quickAdd() { const v = (S.quickDraft || '').trim(); if (!v) return; if (await insertParsed(v)) { S.quickDraft = ''; render(); } }
+async function addToProject() {
+  const v = $('#newTask').value.trim(); if (!v) return;
+  const p = S.openProject && S.openProject !== '__divers' ? byId(S.openProject) : null;
+  if (await insertParsed(v, p)) render();
 }
 
 /* ---------- actions ---------- */
 async function complete(id) {
-  const it = S.items.find(x => x.id === id); if (!it) return;
+  if (id === '__sport') return sportSession();
+  if (id === '__sportdone') return;
+  const it = byId(id); if (!it) return;
   const t = today(), before = level(xpTotal()).n;
   if (it.done) { it.done = false; it.done_at = null; render(); await save(id, { done: false, done_at: null }); return; }
+  if (S.timer && S.timer.item_id === id) await clearTimer();
   if (it.repeat) {
     const f = dateField(it), nd = nextDue(it._d, it.repeat), fields = { [f]: nd, last_done: t, log: { ...(it.log || {}), [t]: true } };
     if (it.not_before) fields.not_before = nextDue(it.not_before, it.repeat);
@@ -476,72 +588,96 @@ async function complete(id) {
     Object.assign(it, fields); it._d = eff(it); render();
     if (await save(id, fields)) toast(`✓ +10 XP · prochaine : ${rel(nd)}`);
   } else {
-    it.done = true; it.done_at = new Date().toISOString(); S.skip = 0;
-    const tm = JSON.parse(localStorage.getItem('paul_timer') || 'null'); if (tm && tm.id === id) localStorage.removeItem('paul_timer');
-    render();
-    if (await save(id, { done: true, done_at: it.done_at })) toast(`✓ +${isProject(it) ? 200 : xpTask(it)} XP`);
+    it.done = true; it.done_at = new Date().toISOString(); S.skip = 0; render();
+    if (await save(id, { done: true, done_at: it.done_at })) {
+      const p = it.project_id && byId(it.project_id);
+      toast(`✓ +${it.hours ? 60 : xpTask(it)} XP${p ? ` · ${p.title} ${progress(p).pct} %` : ''}`);
+    }
   }
   if (level(xpTotal()).n > before) setTimeout(() => toast(`Niveau ${level(xpTotal()).n} atteint.`), 1800);
 }
-/* chrono */
-function timerLabel(tm) { const left = tm.end - Date.now(); if (left <= 0) return 'Temps écoulé · noter'; const m = Math.floor(left / 6e4), s = Math.floor(left / 1e3) % 60; return `${m}:${String(s).padStart(2, '0')} · arrêter`; }
-function startTimer(id) {
-  const it = S.items.find(x => x.id === id), min = isProject(it) ? Math.min(it.size_min || 120, Math.max(15, it.hours * 60 - (it.done_min || 0))) : Math.min(it.size_min || 30, 30);
-  localStorage.setItem('paul_timer', JSON.stringify({ id, start: Date.now(), end: Date.now() + min * 6e4, min })); render();
-  toast(`Chrono lancé : ${fmtMin(min)}. Une seule chose à la fois.`);
-}
-function stopTimer() {
-  const tm = JSON.parse(localStorage.getItem('paul_timer') || 'null'); if (!tm) return;
-  const it = S.items.find(x => x.id === tm.id), spent = Math.max(1, Math.round((Math.min(Date.now(), tm.end) - tm.start) / 6e4));
-  sheet(`<div class="kicker">SESSION TERMINÉE</div><div style="font-size:17px;font-weight:600;margin-top:8px">${esc(it ? shortTitle(it.title) : '')}</div>
-    <label for="spent">Temps passé (min)</label><input id="spent" type="number" inputmode="numeric" value="${spent}">
-    <div class="btns"><button class="btn ghost" id="tCancel">Annuler la session</button><button class="btn main" id="tSave">${it && isProject(it) ? 'Ajouter au projet' : 'Enregistrer'}</button></div>
-    ${it && !isProject(it) ? '<div class="btns"><button class="btn blue" id="tDone">Tâche finie ✓</button></div>' : ''}`);
-  const end = async (doneToo) => {
-    const m = +$('#spent').value || 0; localStorage.removeItem('paul_timer'); close();
-    if (it) { const log = { ...(it.session_log || {}) }; log[today()] = (log[today()] || 0) + m; const f = { session_log: log, done_min: (it.done_min || 0) + m };
-      Object.assign(it, f); await save(it.id, f); if (doneToo) await complete(it.id); else { render(); toast(`${fmtMin(m)} enregistrées.`); } }
-  };
-  $('#tCancel').onclick = () => { localStorage.removeItem('paul_timer'); close(); render(); };
-  $('#tSave').onclick = () => end(false);
-  if ($('#tDone')) $('#tDone').onclick = () => end(true);
-}
-setInterval(() => { const b = $('#timerBtn'), tm = JSON.parse(localStorage.getItem('paul_timer') || 'null'); if (b && tm) b.textContent = timerLabel(tm); }, 1000);
 
-/* étapes */
-async function setSteps(p, steps) { p.steps = steps; render(); await save(p.id, { steps }); }
+/* chrono : tourne côté serveur, survit à la fermeture de l'appli */
+async function startTimer(id) {
+  const it = byId(id); if (!it) return;
+  const min = it.hours ? Math.min(it.size_min || 120, Math.max(15, it.hours * 60 - (it.done_min || 0))) : Math.min(it.size_min || 30, 30);
+  const tm = { id: 1, item_id: id, title: it.title, start_at: new Date().toISOString(), end_at: new Date(Date.now() + min * 6e4).toISOString(), alarm_sent: false };
+  S.timer = tm; localStorage.setItem('paul_timer', JSON.stringify(tm)); render();
+  const { error } = await sb.from('timer').upsert(tm); if (error) toast('Chrono local seulement : ' + error.message);
+  sessionNotif();
+  toast(`C'est parti. Objectif ${fmtMin(min)}, le chrono continue même appli fermée.`);
+}
+async function sessionNotif() {
+  if (!S.timer || Notification.permission !== 'granted') return;
+  const reg = await navigator.serviceWorker.ready;
+  const start = new Date(S.timer.start_at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  reg.showNotification('En session : ' + S.timer.title, { body: `Depuis ${start} · objectif ${fmtMin((new Date(S.timer.end_at) - new Date(S.timer.start_at)) / 6e4)}. Touche pour revenir.`,
+    tag: 'session', requireInteraction: true, silent: true, icon: './icon-192.png', badge: './badge-96.png', data: { url: './?timer=1' } });
+}
+async function closeSessionNotif() { try { const reg = await navigator.serviceWorker.ready; (await reg.getNotifications({ tag: 'session' })).forEach(n => n.close()); } catch {} }
+async function clearTimer() { S.timer = null; localStorage.removeItem('paul_timer'); closeSessionNotif(); await sb.from('timer').upsert({ id: 1, item_id: null, title: null, start_at: null, end_at: null, alarm_sent: true }); }
+function stopTimer() {
+  const tm = S.timer; if (!tm) return;
+  const it = tm.item_id === '__sport' ? null : byId(tm.item_id), spent = Math.max(1, Math.round((Date.now() - new Date(tm.start_at)) / 6e4));
+  sheet(`<div class="kicker">SESSION</div><div style="font-size:17px;font-weight:600;margin-top:8px">${esc(it ? it.title : tm.title || '')}</div>
+    <label for="spent">Temps passé (min)</label><input id="spent" type="number" inputmode="numeric" value="${spent}">
+    <div class="btns"><button class="btn ghost" id="tKeep">Continuer</button><button class="btn main" id="tSave">Pause, je reprendrai</button></div>
+    <div class="btns"><button class="btn blue" id="tDone">Tâche finie ✓</button></div>
+    <button class="link" id="tCancel" style="color:var(--muted)">Annuler la session sans rien noter</button>`);
+  const end = async (doneToo) => {
+    const m = +$('#spent').value || 0; await clearTimer(); closeSheet();
+    if (it) { const log = { ...(it.session_log || {}) }; log[today()] = (log[today()] || 0) + m; const f = { session_log: log, done_min: (it.done_min || 0) + m };
+      Object.assign(it, f); await save(it.id, f); if (doneToo) await complete(it.id); else { render(); toast(`${fmtMin(m)} notées.`); } } else render();
+  };
+  $('#tKeep').onclick = closeSheet;
+  $('#tSave').onclick = () => end(false);
+  $('#tDone').onclick = () => end(true);
+  $('#tCancel').onclick = async () => { await clearTimer(); closeSheet(); render(); };
+}
+let goalNotified = false;
+setInterval(() => {
+  const tm = S.timer; if (!tm || !$('#clock')) return;
+  const el = Date.now() - new Date(tm.start_at), goal = new Date(tm.end_at) - new Date(tm.start_at);
+  $('#clock').textContent = clock(el); $('#clockBar').style.width = Math.min(100, el / goal * 100) + '%';
+  if (el >= goal) { $('#clockGoal').textContent = 'objectif atteint · ça continue'; if (!goalNotified) { goalNotified = true; navigator.vibrate?.([200, 100, 200]); toast('Objectif atteint. Continue si tu es lancé.'); } }
+}, 1000);
 
 /* ---------- fiche tâche ---------- */
 function edit(it) {
-  let pole = it.pole, size = it.size_min || 30, fixed = !!it.fixed;
+  if (!it) return;
+  if (it.kind === 'project') return editProject(it);
+  let pole = it.pole, size = it.size_min || 30;
   const time = it.remind_at ? new Date(it.remind_at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '';
-  sheet(`<div class="kicker" style="color:var(--muted)">TÂCHE</div>
+  const prjOpts = projects().map(p => `<option value="${esc(p.id)}" ${it.project_id === p.id ? 'selected' : ''}>${esc(p.title)}</option>`).join('');
+  sheet(`<div class="kicker" style="color:var(--muted);display:flex;gap:6px;align-items:center">${icon(it.pole, 13)}TÂCHE</div>
     <label for="eT">Titre</label><textarea id="eT" rows="2">${esc(it.title)}</textarea>
+    <label for="ePr">Projet</label><select id="ePr"><option value="">— Aucun —</option>${prjOpts}</select>
     <label>Pôle</label><div class="opts" id="eP">${Object.entries(POLES).map(([k, n]) => `<button class="opt ${pole === k ? 'on' : ''}" data-v="${k}">${n}</button>`).join('')}</div>
     <label for="eD">Date</label><input id="eD" type="date" value="${it._d || ''}">
-    <div class="switch"><span>Date fixe <span class="muted" style="font-size:12px">(rdv, publication)</span></span><input type="checkbox" id="eF" ${fixed ? 'checked' : ''} aria-label="Date fixe"></div>
+    <div class="switch"><span>Date fixe <span class="muted" style="font-size:12px">(rdv, publication)</span></span><input type="checkbox" id="eF" ${it.fixed ? 'checked' : ''} aria-label="Date fixe"></div>
     <label>Durée</label><div class="opts" id="eS">${[15, 30, 60, 90, 120].map(m => `<button class="opt ${size === m && !it.hours ? 'on' : ''}" data-v="${m}">${fmtMin(m)}</button>`).join('')}</div>
-    <div class="switch"><span>Gros projet <span class="muted" style="font-size:12px">(heures au total)</span></span><input id="eH" type="number" inputmode="decimal" value="${it.hours || ''}" placeholder="—" style="width:80px;text-align:right"></div>
+    <div class="switch"><span>Gros morceau <span class="muted" style="font-size:12px">(heures au total)</span></span><input id="eH" type="number" inputmode="decimal" value="${it.hours || ''}" placeholder="—" style="width:80px;text-align:right"></div>
+    ${it.hours ? `<div class="muted" style="font-size:12px">${fmtMin(it.done_min || 0)} passées sur ${it.hours} h</div>` : ''}
     <div class="switch"><span>★ Prioritaire</span><input type="checkbox" id="eX" ${it.prio ? 'checked' : ''} aria-label="Prioritaire"></div>
     <details style="margin-top:6px"><summary class="muted" style="font-size:13px;padding:8px 0">Plus d'options</summary>
       <div class="switch"><span>Rappel (notif)</span><input id="eR" type="time" value="${time}" style="width:120px"></div>
       <div class="switch"><span>Pas avant</span><input id="eN" type="date" value="${it.not_before || ''}" style="width:160px"></div>
       <div class="switch"><span>Répéter</span><select id="eRp" style="width:160px">${[['', 'Non'], ['daily', 'Chaque jour'], ['weekly', 'Chaque semaine'], ['monthly', 'Chaque mois']].map(([k, n]) => `<option value="${k}" ${(it.repeat || '') === k ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
-      <div class="switch"><span>Si marge</span><input type="checkbox" id="eO" ${it.optional ? 'checked' : ''} aria-label="Si marge"></div>
+      <div class="switch"><span>Optionnelle (peut devenir défi)</span><input type="checkbox" id="eO" ${it.optional ? 'checked' : ''} aria-label="Optionnelle"></div>
       <label for="eL">Lien ou dossier</label><input id="eL" value="${esc(it.link || '')}"></details>
     <div class="btns"><button class="btn ghost" id="eC">Fermer</button><button class="btn main" id="eOk">Enregistrer</button></div>
-    <div class="btns"><button class="btn ghost" id="eTom" style="font-size:13px">Demain</button><button class="btn ghost" id="eWk" style="font-size:13px">+1 semaine</button><button class="btn ghost" id="eDel" style="font-size:13px;color:var(--down)">Supprimer</button></div>
+    <div class="btns">${!it.done ? `<button class="btn ghost" data-start="${esc(it.id)}" style="font-size:13px">Chrono</button>` : ''}<button class="btn ghost" id="eTom" style="font-size:13px">Demain</button><button class="btn ghost" id="eWk" style="font-size:13px">+1 sem.</button><button class="btn ghost" id="eDel" style="font-size:13px;color:var(--down)">Supprimer</button></div>
     <div class="muted" id="eMsg" style="font-size:12px;margin-top:8px"></div>`);
   const pick = (box, fn) => $(box).onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; $(box).querySelectorAll('.opt').forEach(o => o.classList.toggle('on', o === b)); fn(b.dataset.v); };
   pick('#eP', v => pole = v); pick('#eS', v => size = +v);
-  $('#eC').onclick = close;
+  $('#eC').onclick = closeSheet;
   $('#eOk').onclick = async () => {
     const d = $('#eD').value || null, fx = $('#eF').checked, tm = $('#eR').value, h = parseFloat(($('#eH').value || '').replace(',', '.')) || null;
     const f = { title: $('#eT').value.trim() || it.title, pole, size_min: size, hours: h, prio: $('#eX').checked, fixed: fx, not_before: $('#eN').value || null,
-      repeat: $('#eRp').value || null, optional: $('#eO').checked, link: $('#eL').value.trim() || null };
+      repeat: $('#eRp').value || null, optional: $('#eO').checked, link: $('#eL').value.trim() || null, project_id: $('#ePr').value || null };
     if (fx) { f.due = d; f.deadline = null; } else if (it.target && !it.deadline && !it.fixed) { f.target = d; } else { f.deadline = d; if (it.fixed) f.due = null; }
     f.remind_at = tm ? new Date(`${d || today()}T${tm}:00`).toISOString() : null;
-    if (await save(it.id, f)) { Object.assign(it, f); it._d = eff(it); close(); render(); toast('Enregistré.'); }
+    if (await save(it.id, f)) { Object.assign(it, f); it._d = eff(it); closeSheet(); render(); toast('Enregistré.'); }
   };
   const move = async n => {
     if (it.fixed) return $('#eMsg').textContent = 'Date fixe : Paul ne la repousse pas. Change la date toi-même si le rdv bouge.';
@@ -549,33 +685,53 @@ function edit(it) {
     if ((it.postponed || 0) >= 2) return $('#eMsg').textContent = 'Déjà repoussée 2 fois. Découpe-la ou fais-en 15 min maintenant.';
     const nd = addDays(it._d && it._d > today() ? it._d : today(), n), f = { [dateField(it)]: nd, postponed: (it.postponed || 0) + 1 };
     if (it.remind_at) { const a = new Date(it.remind_at), b = new Date(nd + 'T12:00:00'); b.setHours(a.getHours(), a.getMinutes(), 0, 0); f.remind_at = b.toISOString(); }
-    if (await save(it.id, f)) { Object.assign(it, f); it._d = eff(it); close(); render(); toast(`Repoussée : ${rel(nd)}.`); }
+    if (await save(it.id, f)) { Object.assign(it, f); it._d = eff(it); closeSheet(); render(); toast(`Repoussée : ${rel(nd)}.`); }
   };
   $('#eTom').onclick = () => move(1); $('#eWk').onclick = () => move(7);
   let armed = false;
   $('#eDel').onclick = async () => {
     if (!armed) { armed = true; $('#eDel').textContent = 'Confirmer'; return; }
     const { error } = await sb.from('items').delete().eq('id', it.id); if (error) return toast(error.message);
-    S.items = S.items.filter(x => x.id !== it.id); close(); render(); toast('Supprimée.');
+    S.items = S.items.filter(x => x.id !== it.id); closeSheet(); render(); toast('Supprimée.');
   };
+}
+function editProject(p) {
+  const isNew = !p; p = p || { title: '', pole: 'p2n' }; let pole = p.pole;
+  sheet(`<div class="kicker" style="color:var(--muted)">${isNew ? 'NOUVEAU PROJET' : 'PROJET'}</div>
+    <label for="pT">Nom</label><input id="pT" value="${esc(p.title)}" placeholder="Ex. Clip pour la fromagerie">
+    <label>Pôle</label><div class="opts" id="pP">${Object.entries(POLES).map(([k, n]) => `<button class="opt ${pole === k ? 'on' : ''}" data-v="${k}">${n}</button>`).join('')}</div>
+    <div class="btns"><button class="btn ghost" id="pC">Fermer</button><button class="btn main" id="pOk">${isNew ? 'Créer' : 'Enregistrer'}</button></div>
+    ${!isNew ? '<div class="btns"><button class="btn ghost" id="pDel" style="font-size:13px;color:var(--down)">Supprimer le projet (les tâches restent)</button></div>' : ''}`);
+  $('#pP').onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; $('#pP').querySelectorAll('.opt').forEach(o => o.classList.toggle('on', o === b)); pole = b.dataset.v; };
+  $('#pC').onclick = closeSheet;
+  $('#pOk').onclick = async () => {
+    const title = $('#pT').value.trim(); if (!title) return toast('Il manque le nom.');
+    if (isNew) { const { data, error } = await sb.from('items').insert({ id: 'prj-' + Date.now().toString(36), kind: 'project', title, pole, source: 'appli' }).select().single();
+      if (error) return toast(error.message); S.items.push(prep([data])[0]); closeSheet(); S.openProject = data.id; pushLayer('project'); render(); }
+    else if (await save(p.id, { title, pole })) { Object.assign(p, { title, pole }); closeSheet(); render(); }
+  };
+  let armed = false;
+  if ($('#pDel')) $('#pDel').onclick = async () => { if (!armed) { armed = true; $('#pDel').textContent = 'Confirmer la suppression'; return; }
+    const { error } = await sb.from('items').delete().eq('id', p.id); if (error) return toast(error.message);
+    S.items = S.items.filter(x => x.id !== p.id); S.items.forEach(x => { if (x.project_id === p.id) x.project_id = null; }); closeSheet(); history.back(); };
 }
 function allTasks() {
   const t = today(), groups = {}, nod = [];
   for (const it of open().sort((a, b) => (a._d || '9999').localeCompare(b._d || '9999'))) {
     if (!it._d) { nod.push(it); continue; }
-    const k = it._d < t ? 'En retard' : it._d <= addDays(t, 7) ? 'Cette semaine' : it._d <= addDays(t, 31) ? 'Ce mois-ci' : 'Plus tard';
+    const k = it._d < t ? 'En retard' : it._d === t ? "Aujourd'hui" : it._d <= addDays(t, 7) ? 'Cette semaine' : it._d <= addDays(t, 31) ? 'Ce mois-ci' : 'Plus tard';
     (groups[k] ||= []).push(it);
   }
   if (nod.length) groups['Sans date'] = nod;
   sheet(`<div style="display:flex;justify-content:space-between;align-items:center"><div style="font-size:18px;font-weight:600">Toutes les tâches</div><button class="btn ghost" style="height:40px;padding:0 14px" id="xClose">Fermer</button></div>
     ${Object.entries(groups).map(([k, l]) => `<div class="sec" style="padding:16px 4px 4px"><h2>${k}</h2><span class="mono muted" style="font-size:12px">${l.length}</span></div>${l.map(it => rowHTML(it)).join('')}`).join('')}`);
-  $('#xClose').onclick = close;
+  $('#xClose').onclick = closeSheet;
 }
 function sportSession() {
   const { type, lvl } = nextSeance();
   let en = 3, ge = 0;
   sheet(`<div class="kicker">SÉANCE ${type} · NIVEAU ${lvl}</div>
-    <div style="margin-top:8px">${EX[type].map((e, i) => `<label class="row" style="margin:0;font:inherit;color:inherit"><input type="checkbox" style="width:22px;height:22px;accent-color:var(--up)"><span class="t">${e[0]}</span><span class="r">${exAmount(e, lvl)}</span></label>`).join('')}</div>
+    <div style="margin-top:8px">${EX[type].map(e => `<label class="row" style="margin:0;font:inherit;color:inherit"><input type="checkbox" style="width:22px;height:22px;accent-color:var(--up)"><span class="t">${e[0]}</span><span class="r">${exAmount(e, lvl)}</span></label>`).join('')}</div>
     <label for="sDur">Durée (min)</label><input id="sDur" type="number" inputmode="numeric" value="${type === 'C' ? 30 : 20}">
     <label>Énergie après la séance</label><div class="opts" id="sE">${[1, 2, 3, 4, 5].map(n => `<button class="opt ${n === 3 ? 'on' : ''}" data-v="${n}">${n}</button>`).join('')}</div>
     <label>Genou</label><div class="opts" id="sG">${['OK', 'Gêne', 'Douleur', 'Stop'].map((n, i) => `<button class="opt ${i === 0 ? 'on' : ''}" data-v="${i}">${n}</button>`).join('')}</div>
@@ -583,48 +739,116 @@ function sportSession() {
     <div class="btns"><button class="btn ghost" id="sC">Fermer</button><button class="btn main" id="sOk">Séance faite · +30 XP</button></div>`);
   const pick = (box, fn) => $(box).onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; $(box).querySelectorAll('.opt').forEach(o => o.classList.toggle('on', o === b)); fn(+b.dataset.v); };
   pick('#sE', v => en = v); pick('#sG', v => ge = v);
-  $('#sC').onclick = close;
+  $('#sC').onclick = closeSheet;
   $('#sOk').onclick = async () => {
-    const row = { day: today(), seance: type, niveau: lvl, duree: +$('#sDur').value || 20, energie: en, genou: ge, notes: $('#sN').value || null };
+    const ex = S.sport.find(x => x.day === today()) || {};
+    const row = { ...ex, day: today(), seance: type, niveau: lvl, duree: +$('#sDur').value || 20, energie: en, genou: ge, notes: $('#sN').value || null };
+    delete row.updated_at;
     const { error } = await sb.from('sport').upsert(row); if (error) return toast(error.message);
-    S.sport = S.sport.filter(x => x.day !== row.day).concat([{ ...(S.sport.find(x => x.day === row.day) || {}), ...row }]).sort((a, b) => a.day.localeCompare(b.day));
-    close(); render(); toast(ge >= 2 ? 'Noté. Prochaine séance allégée pour ton genou.' : en >= 4 && ge === 0 ? '+30 XP · la prochaine montera d\'un cran.' : '+30 XP · bien joué.');
+    S.sport = S.sport.filter(x => x.day !== row.day).concat([row]).sort((a, b) => a.day.localeCompare(b.day));
+    if (S.timer && S.timer.item_id === '__sport') await clearTimer();
+    closeSheet(); render(); toast(ge >= 2 ? 'Noté. Prochaine séance allégée pour ton genou.' : en >= 4 && ge === 0 ? '+30 XP · la prochaine montera d\'un cran.' : '+30 XP · bien joué.');
   };
 }
 function weigh() {
   sheet(`<div class="kicker" style="color:var(--muted)">PESÉE</div><label for="wV">Poids (kg)</label><input id="wV" type="number" inputmode="decimal" step="0.1">
     <div class="muted" style="font-size:12px;margin-top:8px">Seule la tendance est affichée, jamais le chiffre.</div>
     <div class="btns"><button class="btn ghost" id="wC">Fermer</button><button class="btn main" id="wOk">Enregistrer</button></div>`);
-  $('#wC').onclick = close;
+  $('#wC').onclick = closeSheet;
   $('#wOk').onclick = async () => { const v = parseFloat($('#wV').value.replace(',', '.')); if (!v) return;
-    const row = { day: today(), poids: v }; const ex = S.sport.find(x => x.day === row.day);
-    const { error } = await sb.from('sport').upsert({ ...(ex || {}), ...row }); if (error) return toast(error.message);
-    if (ex) ex.poids = v; else S.sport.push(row); S.sport.sort((a, b) => a.day.localeCompare(b.day)); close(); render(); toast('Pesée notée.'); };
+    const ex = S.sport.find(x => x.day === today()); const row = { ...(ex || {}), day: today(), poids: v }; delete row.updated_at;
+    const { error } = await sb.from('sport').upsert(row); if (error) return toast(error.message);
+    S.sport = S.sport.filter(x => x.day !== row.day).concat([row]).sort((a, b) => a.day.localeCompare(b.day)); closeSheet(); render(); toast('Pesée notée.'); };
+}
+function settings() {
+  const perm = 'Notification' in window ? Notification.permission : 'indisponible';
+  sheet(`<div class="kicker" style="color:var(--muted)">RÉGLAGES</div>
+    <div class="switch"><span>Notifications</span><span class="mono muted" style="font-size:12px">${perm === 'granted' ? (localStorage.getItem('paul_push') === '1' ? 'activées' : 'autorisées') : perm}</span></div>
+    <div class="btns"><button class="btn ghost" id="sTest">Recevoir une notif de test</button></div>
+    <div class="muted" style="font-size:12px;margin-top:10px">Tu reçois : le point du jour à 8 h, tes rappels à l'heure, la relance de 14 h pour ce qui doit être fait aujourd'hui, le sport à midi (lun/mer/ven) et la fin de tes sessions.</div>
+    <div class="btns"><button class="btn ghost" id="sOut" style="font-size:13px">Se déconnecter</button><button class="btn main" id="sClose">Fermer</button></div>`);
+  $('#sTest').onclick = () => enablePush(true);
+  $('#sOut').onclick = () => { closeSheet(); sb.auth.signOut(); };
+  $('#sClose').onclick = closeSheet;
 }
 
-/* ---------- sheet / toast ---------- */
-function sheet(h) { $('#sheet').innerHTML = h; $('#sheet').classList.add('open'); $('#sbg').classList.add('open'); }
-function close() { $('#sheet').classList.remove('open'); $('#sbg').classList.remove('open'); }
-$('#sbg').onclick = close;
-let tt; function toast(m) { const e = $('#toast'); e.textContent = m; e.classList.add('show'); clearTimeout(tt); tt = setTimeout(() => e.classList.remove('show'), 2600); }
+/* ---------- notifications push ---------- */
+function b64(s) { const p = '='.repeat((4 - s.length % 4) % 4); const r = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from([...r].map(c => c.charCodeAt(0))); }
+async function enablePush(test = true) {
+  try {
+    const perm = await Notification.requestPermission(); if (perm !== 'granted') { render(); return toast('Notifications refusées.'); }
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(VAPID) });
+    const j = sub.toJSON();
+    const { error } = await sb.from('push_subs').upsert({ endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth });
+    if (error) return toast('Abonnement non enregistré : ' + error.message);
+    localStorage.setItem('paul_push', '1'); render();
+    if (test) { const { data: { session } } = await sb.auth.getSession();
+      await fetch(SB_URL + '/functions/v1/paul-notify', { method: 'POST', headers: { Authorization: 'Bearer ' + session.access_token, 'Content-Type': 'application/json' }, body: '{}' });
+      toast('Notification de test envoyée.'); }
+    if (S.timer) sessionNotif();
+  } catch (e) { toast('Erreur notifications : ' + e.message); }
+}
+
+/* ---------- navigation : le bouton retour du téléphone reste dans l'appli ---------- */
+const layers = [];
+function pushLayer(type, data) { layers.push({ type, data }); history.pushState({ depth: layers.length }, ''); }
+window.addEventListener('popstate', () => {
+  const l = layers.pop(); if (!l) return;
+  if (l.type === 'sheet') hideSheet();
+  else if (l.type === 'project') { S.openProject = null; render(); }
+  else if (l.type === 'tab') { S.tab = l.data; S.openProject = null; render(); scrollTo(0, 0); }
+});
+function sheet(h) {
+  $('#sheet').innerHTML = h; $('#sheet').scrollTop = 0;
+  if (!$('#sheet').classList.contains('open')) pushLayer('sheet');
+  $('#sheet').classList.add('open'); $('#sbg').classList.add('open');
+}
+function hideSheet() { $('#sheet').classList.remove('open'); $('#sbg').classList.remove('open'); }
+function closeSheet() { if (layers.length && layers.at(-1).type === 'sheet') history.back(); else hideSheet(); }
+$('#sbg').onclick = closeSheet;
+function goTab(t) {
+  if (t === S.tab && !S.openProject) return;
+  pushLayer('tab', S.tab); S.tab = t; S.openProject = null; render(); scrollTo(0, 0);
+}
+let tt; function toast(m) { const e = $('#toast'); e.textContent = m; e.classList.add('show'); clearTimeout(tt); tt = setTimeout(() => e.classList.remove('show'), 2800); }
+
+/* liens profonds (clic sur une notif) */
+function openUrl(u) {
+  const q = new URL(u, location.href).searchParams;
+  if (q.get('tab')) { const t = q.get('tab'); if (t !== S.tab) goTab(t); }
+  if (q.get('timer')) { if (S.tab !== 'home') goTab('home'); if (S.timer) stopTimer(); }
+  const id = q.get('open');
+  if (id) { const it = byId(id); if (it) { if (it.kind === 'project') { if (S.tab !== 'projects') goTab('projects'); S.openProject = id; pushLayer('project'); render(); } else edit(it); } }
+}
+let deepDone = false;
+function handleDeepLink() { if (deepDone) return; deepDone = true; if (location.search) { openUrl(location.href); history.replaceState(history.state, '', location.pathname); } }
+navigator.serviceWorker?.addEventListener('message', e => { if (e.data?.type === 'open') { load().then(() => openUrl(e.data.url)); } });
 
 document.addEventListener('click', e => {
   const g = s => e.target.closest(s);
   if (g('[data-done]')) return complete(g('[data-done]').dataset.done);
-  if (g('[data-edit]')) return edit(S.items.find(x => x.id === g('[data-edit]').dataset.edit));
-  if (g('[data-tab]')) { S.tab = g('[data-tab]').dataset.tab; S.openProject = null; localStorage.setItem('paul_tab', S.tab); close(); render(); scrollTo(0, 0); return; }
+  if (g('[data-edit]')) return edit(byId(g('[data-edit]').dataset.edit));
+  if (g('[data-tab]')) return goTab(g('[data-tab]').dataset.tab);
   if (g('[data-range]')) { S.range = +g('[data-range]').dataset.range; render(); return; }
-  if (g('[data-start]')) return startTimer(g('[data-start]').dataset.start);
-  if (g('#timerBtn')) return stopTimer();
+  if (g('[data-start]')) { const id = g('[data-start]').dataset.start; if ($('#sheet').classList.contains('open')) closeSheet(); return startTimer(id); }
+  if (g('#stopBtn')) return stopTimer();
   if (g('#skip')) { S.skip++; render(); return; }
   if (g('#quickBtn')) return quickAdd();
+  if (g('#addTask')) return addToProject();
   if (g('#allBtn')) return allTasks();
-  if (g('[data-project]')) { S.openProject = g('[data-project]').dataset.project; render(); scrollTo(0, 0); return; }
-  if (g('#back')) { S.openProject = null; render(); return; }
-  const p = S.openProject && S.items.find(x => x.id === S.openProject);
-  if (p && g('[data-step]')) { const i = +g('[data-step]').dataset.step, st = [...p.steps]; st[i] = { ...st[i], done: !st[i].done, at: st[i].done ? null : new Date().toISOString() }; setSteps(p, st); if (st[i].done) toast('+25 XP'); return; }
-  if (p && g('[data-delstep]')) { const i = +g('[data-delstep]').dataset.delstep; setSteps(p, p.steps.filter((_, j) => j !== i)); return; }
-  if (p && g('#addStep')) { const v = $('#newStep').value.trim(); if (v) setSteps(p, [...(p.steps || []), { t: v, done: false }]); return; }
+  if (g('#pushBtn')) return enablePush(true);
+  if (g('#settingsBtn')) return settings();
+  if (g('#defiOk')) { const d = defiToday(); S.defis[today()] = { ...(S.defis[today()] || {}), done: true, title: d.title };
+    if (d.item) { const it = byId(d.id); if (it) { it.done = true; it.done_at = new Date().toISOString(); save(it.id, { done: true, done_at: it.done_at }); } }
+    saveDefis(); render(); toast('Défi relevé · +20 XP'); return; }
+  if (g('#defiSkip')) { const r = S.defis[today()] || {}; S.defis[today()] = { ...r, skip: (r.skip || 0) + 1 }; saveDefis(); render(); return; }
+  if (g('#newProject')) return editProject(null);
+  if (g('#editProject')) return editProject(byId(S.openProject));
+  if (g('#toggleDone')) { S.showDone = !S.showDone; render(); return; }
+  if (g('[data-project]')) { S.openProject = g('[data-project]').dataset.project; S.showDone = false; pushLayer('project'); render(); scrollTo(0, 0); return; }
+  if (g('#back')) { history.back(); return; }
   if (g('#sportStart')) return sportSession();
   if (g('#weighBtn')) return weigh();
   if (g('#hideW')) { localStorage.setItem('paul_hideW', localStorage.getItem('paul_hideW') === '1' ? '0' : '1'); render(); return; }
@@ -640,10 +864,17 @@ function renderLogin() {
   $('#lIn').onclick = async () => { const { error } = await sb.auth.signInWithPassword({ email: $('#lE').value.trim(), password: $('#lP').value }); if (error) $('#lMsg').textContent = 'Connexion impossible : ' + error.message; };
 }
 sb.auth.onAuthStateChange((_e, s) => { const was = !!S.session; S.session = s; if (s && !was) load(); else if (!s) { S.items = []; render(); } });
+history.replaceState({ depth: 0 }, '', location.href);
 const { data: { session } } = await sb.auth.getSession();
 S.session = session;
-if (session) { const c = localStorage.getItem('paul_cache2'); if (c) { const x = JSON.parse(c); S.items = prep(x.items); S.sport = x.sport || []; render(); } load(); } else render();
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if (session) {
+  const c = localStorage.getItem('paul_cache3'), tmc = localStorage.getItem('paul_timer');
+  if (tmc) S.timer = JSON.parse(tmc);
+  if (c) { const x = JSON.parse(c); S.items = prep(x.items); S.sport = x.sport || []; S.defis = x.defis || {}; render(); }
+  load();
+} else render();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(r => r.update()).catch(() => {});
+
 </script>
 </body>
 </html>
