@@ -9,7 +9,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<title>Paul</title>
+<title>La Bourse</title>
 <style>
 :root{--bg:#0A0B0D;--card:#121418;--card2:#1C1F25;--line:#23272E;--line2:#1A1D22;--text:#EDEFF2;--muted:#9AA3AF;--faint:#5F6773;
 --up:#3DDC84;--down:#FF6B6B;--accent:#8AB4FF;--warn:#FFB86B;--xp:#A78BFA;--xpt:#C9B8FF;--mono:'JetBrains Mono',ui-monospace,monospace}
@@ -291,7 +291,7 @@ function candidates() {
 function header() {
   const lv = level(xpTotal());
   const d = new Date().toLocaleDateString('fr-FR', { weekday: 'short', day: '2-digit', month: '2-digit' });
-  return `<div class="top"><div style="display:flex;align-items:center;gap:10px"><button class="brand" id="settingsBtn" aria-label="Réglages">PAUL</button><span class="pill">${d}</span>${S.offline ? '<span class="pill" style="color:var(--warn)">hors ligne</span>' : ''}</div>
+  return `<div class="top"><div style="display:flex;align-items:center;gap:10px"><button class="brand" id="settingsBtn" aria-label="Réglages">LA BOURSE</button><span class="pill">${d}</span>${S.offline ? '<span class="pill" style="color:var(--warn)">hors ligne</span>' : ''}</div>
     <div class="lvl">Niv. ${lv.n}<div class="bar" style="width:56px"><div style="width:${Math.round(lv.cur / lv.need * 100)}%"></div></div></div></div>`;
 }
 function rowHTML(it, extra = '') {
@@ -680,7 +680,7 @@ function edit(it) {
     if (await save(it.id, f)) { Object.assign(it, f); it._d = eff(it); closeSheet(); render(); toast('Enregistré.'); }
   };
   const move = async n => {
-    if (it.fixed) return $('#eMsg').textContent = 'Date fixe : Paul ne la repousse pas. Change la date toi-même si le rdv bouge.';
+    if (it.fixed) return $('#eMsg').textContent = 'Date fixe : pas de report automatique. Change la date toi-même si le rdv bouge.';
     if (it.attend) return $('#eMsg').textContent = 'Quelqu\'un attend : à faire, pas à repousser.';
     if ((it.postponed || 0) >= 2) return $('#eMsg').textContent = 'Déjà repoussée 2 fois. Découpe-la ou fais-en 15 min maintenant.';
     const nd = addDays(it._d && it._d > today() ? it._d : today(), n), f = { [dateField(it)]: nd, postponed: (it.postponed || 0) + 1 };
@@ -857,7 +857,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 
 /* ---------- connexion ---------- */
 function renderLogin() {
-  $('#app').innerHTML = `<div class="login"><div class="brand" style="font-size:20px">PAUL</div><div class="muted" style="margin-top:4px">Ton deuxième cerveau.</div>
+  $('#app').innerHTML = `<div class="login"><div class="brand" style="font-size:20px">LA BOURSE</div><div class="muted" style="margin-top:4px">Ton deuxième cerveau.</div>
     <label for="lE" style="display:block;font-size:12px;color:var(--muted);margin:16px 0 6px">E-mail</label><input id="lE" type="email" autocomplete="email">
     <label for="lP" style="display:block;font-size:12px;color:var(--muted);margin:12px 0 6px">Mot de passe</label><input id="lP" type="password" autocomplete="current-password">
     <button class="btn main" style="width:100%;margin-top:16px" id="lIn">Se connecter</button><div class="muted" id="lMsg" style="margin-top:10px;font-size:13px"></div></div>`;
