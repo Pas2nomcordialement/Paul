@@ -54,7 +54,7 @@ textarea{resize:none}
 .quick input{flex:1;background:transparent;border:0;padding:8px 0;min-width:0}
 .qprev{display:flex;gap:6px;flex-wrap:wrap;padding:6px 4px 0;font-family:var(--mono);font-size:11px}
 nav.tabs{display:flex;justify-content:space-around;margin-top:8px}
-nav.tabs button{font-size:12px;color:var(--muted);padding:8px 12px;min-height:44px}
+nav.tabs button{font-size:12px;color:var(--muted);padding:8px 8px;min-height:44px}
 nav.tabs button.on{color:var(--text);font-weight:600}
 /* stats */
 .seg{display:flex;gap:4px;font-family:var(--mono);font-size:12px}
@@ -346,6 +346,8 @@ async function load() {
     sb.from('config').select('*'),
     sb.from('timer').select('*').maybeSingle(),
   ]);
+  Promise.all([sb.from('p2n_fin').select('*').order('date', { ascending: false }), sb.from('p2n_projets').select('*'), sb.from('p2n_heures').select('*').order('date', { ascending: false }), sb.from('p2n_drones').select('*')])
+    .then(([f, pj, hr, dr]) => { if (f.error) return; S.fin = f.data; S.pj = pj.data; S.hrs = hr.data; S.drones = dr.data; if (S.tab === 'p2n') render(); });
   if (a.error) {
     const cache = localStorage.getItem('paul_cache3');
     if (cache) { const x = JSON.parse(cache); S.items = prep(x.items); S.sport = x.sport || []; S.defis = x.defis || {}; S.offline = true; render(); }
@@ -584,6 +586,120 @@ function viewProject(p) {
     ${doneCh.length ? `<button class="link" id="toggleDone">${S.showDone ? 'Masquer' : 'Voir'} les ${doneCh.length} terminées</button>${S.showDone ? `<div class="list">${doneCh.map(it => rowHTML(it)).join('')}</div>` : ''}` : ''}`;
 }
 
+/* ---------- suivi P2N (finances, prestations, drones) ---------- */
+const eur = v => (Math.round(v * 100) / 100).toLocaleString('fr-FR', { minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2 }) + ' €';
+const giftValue = r => { const m = (r.notes || '').match(/~\s*(\d+)/); return m ? +m[1] : 0; };
+function viewP2N() {
+  const fin = S.fin || [], pj = S.pj || [], hrs = S.hrs || [], dr = S.drones || [], sub = S.p2nTab || 'fin', yr = S.p2nYear || 'tout';
+  const rows = fin.filter(r => yr === 'tout' || r.date.startsWith(yr));
+  const dep = rows.filter(r => r.type === 'Dépense').reduce((a, r) => a + +r.montant, 0);
+  const rev = rows.filter(r => r.type === 'Revenu').reduce((a, r) => a + +r.montant, 0);
+  const dons = rows.filter(r => r.type === 'Don reçu').reduce((a, r) => a + giftValue(r), 0);
+  const years = [...new Set(fin.map(r => r.date.slice(0, 4)))].sort();
+  let html = `<div class="top"><div style="font-size:20px;font-weight:600;display:flex;gap:10px;align-items:center">${icon('p2n', 20)}P2N</div>
+    <div class="seg">${[['fin', 'Argent'], ['presta', 'Prestations'], ['drones', 'Drones']].map(([k, l]) => `<button class="${sub === k ? 'on' : ''}" data-p2ntab="${k}">${l}</button>`).join('')}</div></div>`;
+  if (!S.fin) return html + '<div class="empty">Chargement…</div>';
+  if (sub === 'fin') {
+    const cats = {}; rows.filter(r => r.type === 'Dépense').forEach(r => cats[r.categorie] = (cats[r.categorie] || 0) + +r.montant);
+    const max = Math.max(1, ...Object.values(cats));
+    html += `<div class="seg" style="padding:14px 16px 0;flex-wrap:wrap">${['tout', ...years].map(y => `<button class="${yr === y ? 'on' : ''}" data-p2nyear="${y}">${y === 'tout' ? 'Tout' : y}</button>`).join('')}</div>
+      <div class="tiles"><div class="tile"><div class="l">Investi</div><div class="v" style="font-size:16px;white-space:nowrap">${eur(dep)}</div></div>
+        <div class="tile"><div class="l">Rentré</div><div class="v" style="font-size:16px;white-space:nowrap;color:var(--up)">${eur(rev)}</div></div>
+        <div class="tile"><div class="l">Solde</div><div class="v" style="font-size:16px;white-space:nowrap;color:${rev - dep >= 0 ? 'var(--up)' : 'var(--down)'}">${eur(rev - dep)}</div></div></div>
+      ${dons ? `<div class="pad muted" style="font-size:12px;padding-top:8px">+ ${eur(dons)} de matériel offert (valeur estimée)</div>` : ''}
+      <div class="sec"><h2>Dépenses par catégorie</h2></div>
+      <div class="pad">${Object.entries(cats).sort((a, b) => b[1] - a[1]).map(([c, v]) => `<div style="margin:8px 0"><div style="display:flex;justify-content:space-between;font-size:13px"><span>${esc(c)}</span><span class="mono muted">${eur(v)}</span></div>
+        <div class="prog" style="height:6px;margin-top:4px"><div style="width:${v / max * 100}%;background:#8AB4FF"></div></div></div>`).join('')}</div>
+      <div class="sec"><h2>Mouvements</h2><button class="btn ghost" style="height:34px;padding:0 12px;font-size:13px" id="finAdd">+ Ajouter</button></div>
+      <div class="list">${rows.slice(0, S.finAll ? 999 : 15).map(r => `<button class="row" style="width:100%;text-align:left" data-fin="${esc(r.id)}">
+        <span class="mono" style="font-size:11px;color:var(--faint);width:44px">${r.date.slice(8, 10)}/${r.date.slice(5, 7)}<br>${r.date.slice(0, 4)}</span>
+        <span class="t" style="font-size:13px">${esc(r.description)}<br><span class="muted" style="font-size:11px">${esc(r.categorie)}</span></span>
+        <span class="r ${r.type === 'Revenu' ? 'up' : r.type === 'Dépense' ? '' : 'muted'}">${r.type === 'Dépense' ? '−' + eur(+r.montant) : r.type === 'Revenu' ? '+' + eur(+r.montant) : r.type === 'Don reçu' ? 'offert' : 'jalon'}</span></button>`).join('')}</div>
+      ${rows.length > 15 && !S.finAll ? `<button class="link" id="finAll">Voir les ${rows.length} mouvements</button>` : ''}`;
+  } else if (sub === 'presta') {
+    const totH = hrs.reduce((a, r) => a + +r.heures, 0), totR = pj.reduce((a, r) => a + +r.revenu, 0);
+    html += `<div class="tiles"><div class="tile"><div class="l">Facturé</div><div class="v" style="font-size:16px;white-space:nowrap">${eur(totR)}</div></div>
+        <div class="tile"><div class="l">Heures</div><div class="v" style="font-size:16px;white-space:nowrap">${totH.toFixed(1).replace('.', ',')} h</div></div>
+        <div class="tile"><div class="l">Taux horaire</div><div class="v" style="font-size:16px;white-space:nowrap">${totH ? eur(totR / totH) : '–'}</div></div></div>
+      <div class="sec"><h2>Projets pro</h2><span style="display:flex;gap:6px"><button class="btn ghost" style="height:34px;padding:0 10px;font-size:13px" id="hrAdd">+ Heures</button><button class="btn ghost" style="height:34px;padding:0 10px;font-size:13px" id="pjAdd">+ Projet</button></span></div>
+      ${[...pj].sort((a, b) => (b.date || '').localeCompare(a.date || '')).map(p => { const hh = hrs.filter(x => x.project_id === p.id), th = hh.reduce((a, r) => a + +r.heures, 0);
+        return `<div class="card" style="padding:14px"><div style="display:flex;justify-content:space-between;gap:10px"><button style="text-align:left;font-weight:600;font-size:15px" data-pj="${esc(p.id)}">${esc(p.projet)}</button><span class="mono ${+p.revenu ? 'up' : 'muted'}">${eur(+p.revenu)}</span></div>
+          <div class="mono muted" style="font-size:12px;margin-top:6px">${th.toFixed(1).replace('.', ',')} h · ${th ? eur(+p.revenu / th) + '/h' : '–'}</div>
+          ${p.notes ? `<div class="muted" style="font-size:12px;margin-top:6px">${esc(p.notes)}</div>` : ''}
+          <div style="margin-top:8px">${hh.map(x => `<button class="ex" style="width:100%;text-align:left;font-size:13px" data-hr="${esc(x.id)}"><span>${esc(x.tache)} <span class="muted">· ${fmtDay(x.date)}</span></span><span class="mono muted">${(+x.heures).toFixed(1).replace('.', ',')} h</span></button>`).join('')}</div></div>`; }).join('')}`;
+  } else {
+    const tot = dr.reduce((a, r) => a + +r.heures, 0);
+    html += `<div class="tiles" style="grid-template-columns:1fr"><div class="tile"><div class="l">Heures de vol au total</div><div class="v">${tot.toFixed(1).replace('.', ',')} h</div></div></div>
+      <div class="list" style="padding-top:8px">${[...dr].sort((a, b) => b.heures - a.heures).map(d => `<button class="row" style="width:100%;text-align:left" data-drone="${esc(d.id)}">${icon('crea')}<span class="t">${esc(d.nom)}${d.notes ? `<br><span class="muted" style="font-size:11px">${esc(d.notes)}</span>` : ''}</span><span class="r">${(+d.heures).toFixed(1).replace('.', ',')} h</span></button>`).join('')}</div>`;
+  }
+  return html;
+}
+function finForm(r) {
+  const isNew = !r; r = r || { date: today(), type: 'Dépense', categorie: '', description: '', montant: '', notes: '' };
+  const cats = [...new Set((S.fin || []).map(x => x.categorie))].sort();
+  sheet(`<div class="kicker" style="color:var(--muted)">${isNew ? 'NOUVEAU MOUVEMENT' : 'MOUVEMENT'}</div>
+    <label>Type</label><div class="opts" id="fT">${['Dépense', 'Revenu', 'Don reçu', 'Jalon'].map(t => `<button class="opt ${r.type === t ? 'on' : ''}" data-v="${t}">${t}</button>`).join('')}</div>
+    <label for="fD">Description</label><input id="fD" value="${esc(r.description)}" placeholder="Ex. Batterie Mini 4 Pro">
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div><label for="fM">Montant (€)</label><input id="fM" type="number" inputmode="decimal" step="0.01" value="${r.montant}"></div><div><label for="fDa">Date</label><input id="fDa" type="date" value="${r.date}"></div></div>
+    <label for="fC">Catégorie</label><input id="fC" list="fCats" value="${esc(r.categorie)}"><datalist id="fCats">${cats.map(c => `<option value="${esc(c)}">`).join('')}</datalist>
+    <label for="fN">Notes</label><input id="fN" value="${esc(r.notes || '')}" placeholder="Ex. Cadeau ~100€">
+    <div class="btns"><button class="btn ghost" id="fX">Fermer</button><button class="btn main" id="fOk">Enregistrer</button></div>
+    ${!isNew ? '<div class="btns"><button class="btn ghost" id="fDel" style="font-size:13px;color:var(--down)">Supprimer</button></div>' : ''}`);
+  let type = r.type;
+  $('#fT').onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; $('#fT').querySelectorAll('.opt').forEach(o => o.classList.toggle('on', o === b)); type = b.dataset.v; };
+  $('#fX').onclick = closeSheet;
+  $('#fOk').onclick = async () => {
+    const row = { type, description: $('#fD').value.trim(), montant: parseFloat(($('#fM').value || '0').replace(',', '.')) || 0, date: $('#fDa').value || today(), categorie: $('#fC').value.trim() || 'Autre dépense', notes: $('#fN').value.trim() || null };
+    if (!row.description) return toast('Il manque la description.');
+    const q = isNew ? sb.from('p2n_fin').insert(row).select().single() : sb.from('p2n_fin').update(row).eq('id', r.id).select().single();
+    const { data, error } = await q; if (error) return toast(error.message);
+    S.fin = [data, ...(S.fin || []).filter(x => x.id !== data.id)].sort((a, b) => b.date.localeCompare(a.date)); closeSheet(); render(); toast('Enregistré.');
+  };
+  let armed = false;
+  if ($('#fDel')) $('#fDel').onclick = async () => { if (!armed) { armed = true; $('#fDel').textContent = 'Confirmer'; return; }
+    const { error } = await sb.from('p2n_fin').delete().eq('id', r.id); if (error) return toast(error.message); S.fin = S.fin.filter(x => x.id !== r.id); closeSheet(); render(); };
+}
+function pjForm(p) {
+  const isNew = !p; p = p || { projet: '', revenu: '', notes: '', date: today() };
+  sheet(`<div class="kicker" style="color:var(--muted)">${isNew ? 'NOUVEAU PROJET PRO' : 'PROJET PRO'}</div>
+    <label for="jN">Client / projet</label><input id="jN" value="${esc(p.projet)}">
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div><label for="jR">Revenu (€)</label><input id="jR" type="number" inputmode="decimal" value="${p.revenu}"></div><div><label for="jD">Date</label><input id="jD" type="date" value="${p.date || today()}"></div></div>
+    <label for="jO">Notes</label><textarea id="jO" rows="2">${esc(p.notes || '')}</textarea>
+    <div class="btns"><button class="btn ghost" id="jX">Fermer</button><button class="btn main" id="jOk">Enregistrer</button></div>`);
+  $('#jX').onclick = closeSheet;
+  $('#jOk').onclick = async () => { const row = { projet: $('#jN').value.trim(), revenu: parseFloat(($('#jR').value || '0').replace(',', '.')) || 0, date: $('#jD').value || null, notes: $('#jO').value.trim() || null };
+    if (!row.projet) return toast('Il manque le nom.');
+    const { data, error } = await (isNew ? sb.from('p2n_projets').insert(row) : sb.from('p2n_projets').update(row).eq('id', p.id)).select().single(); if (error) return toast(error.message);
+    S.pj = [data, ...(S.pj || []).filter(x => x.id !== data.id)]; closeSheet(); render(); };
+}
+function hrForm(x) {
+  const isNew = !x; x = x || { date: today(), project_id: (S.pj || [])[0]?.id, tache: 'Prise de vue photo', heures: '' };
+  sheet(`<div class="kicker" style="color:var(--muted)">TEMPS SUR UNE PRESTATION</div>
+    <label for="hP">Projet</label><select id="hP">${(S.pj || []).map(p => `<option value="${esc(p.id)}" ${x.project_id === p.id ? 'selected' : ''}>${esc(p.projet)}</option>`).join('')}</select>
+    <label for="hT">Tâche</label><select id="hT">${['Prise de vue photo', 'Tournage vidéo', 'Vol drone', 'Montage/Retouche photo', 'Montage vidéo', 'Déplacement', 'Échanges client', 'Autre'].map(t => `<option ${x.tache === t ? 'selected' : ''}>${t}</option>`).join('')}</select>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div><label for="hH">Heures</label><input id="hH" type="number" inputmode="decimal" step="0.25" value="${x.heures}"></div><div><label for="hD">Date</label><input id="hD" type="date" value="${x.date}"></div></div>
+    <div class="btns"><button class="btn ghost" id="hX">Fermer</button><button class="btn main" id="hOk">Enregistrer</button></div>
+    ${!isNew ? '<div class="btns"><button class="btn ghost" id="hDel" style="font-size:13px;color:var(--down)">Supprimer</button></div>' : ''}`);
+  $('#hX').onclick = closeSheet;
+  $('#hOk').onclick = async () => { const row = { project_id: $('#hP').value, tache: $('#hT').value, heures: parseFloat(($('#hH').value || '0').replace(',', '.')) || 0, date: $('#hD').value || today() };
+    if (!row.heures) return toast('Il manque les heures.');
+    const { data, error } = await (isNew ? sb.from('p2n_heures').insert(row) : sb.from('p2n_heures').update(row).eq('id', x.id)).select().single(); if (error) return toast(error.message);
+    S.hrs = [data, ...(S.hrs || []).filter(y => y.id !== data.id)]; closeSheet(); render(); };
+  let armed = false;
+  if ($('#hDel')) $('#hDel').onclick = async () => { if (!armed) { armed = true; $('#hDel').textContent = 'Confirmer'; return; }
+    await sb.from('p2n_heures').delete().eq('id', x.id); S.hrs = S.hrs.filter(y => y.id !== x.id); closeSheet(); render(); };
+}
+function droneForm(d) {
+  sheet(`<div class="kicker" style="color:var(--muted)">HEURES DE VOL</div><div style="font-size:17px;font-weight:600;margin-top:8px">${esc(d.nom)}</div>
+    <label for="dH">Heures au total</label><input id="dH" type="number" inputmode="decimal" step="0.05" value="${d.heures}">
+    <label for="dA">Ajouter un vol (minutes)</label><input id="dA" type="number" inputmode="numeric" placeholder="ex. 15">
+    <div class="btns"><button class="btn ghost" id="dX">Fermer</button><button class="btn main" id="dOk">Enregistrer</button></div>`);
+  $('#dX').onclick = closeSheet;
+  $('#dOk').onclick = async () => { const hrs = (parseFloat(($('#dH').value || '0').replace(',', '.')) || 0) + (parseFloat($('#dA').value || '0') || 0) / 60;
+    const { error } = await sb.from('p2n_drones').update({ heures: Math.round(hrs * 100) / 100 }).eq('id', d.id); if (error) return toast(error.message);
+    d.heures = Math.round(hrs * 100) / 100; closeSheet(); render(); };
+}
+
 /* ---------- sport ---------- */
 const EX = {
   A: [['Pont fessier', 12, 'r'], ['Pompes inclinées (mains sur le lit)', 8, 'r'], ['Gainage sur les avant-bras', 25, 's'], ['Bird dog (par côté)', 8, 'r'], ['Relevé de jambe tendue, allongé (par côté)', 10, 'r'], ['Superman', 10, 'r']],
@@ -631,7 +747,7 @@ function viewSport() {
 
 function render() {
   if (!S.session) return renderLogin();
-  const views = { home: viewHome, stats: viewStats, projects: viewProjects, sport: viewSport };
+  const views = { home: viewHome, stats: viewStats, projects: viewProjects, sport: viewSport, p2n: viewP2N };
   MKT = null;
   const y = scrollY;
   $('#app').innerHTML = views[S.tab]() + dock();
@@ -641,7 +757,7 @@ function render() {
   if (S.tab === 'stats') bindChart();
 }
 function dock() {
-  const tabs = [['home', 'Accueil'], ['stats', 'Stats'], ['projects', 'Projets'], ['sport', 'Sport']];
+  const tabs = [['home', 'Accueil'], ['stats', 'Stats'], ['projects', 'Projets'], ['sport', 'Sport'], ['p2n', 'P2N']];
   return `<div class="dock"><div class="dock-in">
     ${S.tab === 'home' ? `<div class="quick"><label for="quick" style="position:absolute;left:-9999px">Ajouter une tâche</label><input id="quick" placeholder="Retouche Lyon vendredi, 2 h, prio" autocomplete="off">
       <button class="btn blue sq" id="quickBtn" style="height:44px;width:44px;flex-basis:44px" aria-label="Ajouter"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button></div><div class="qprev" id="qprev"></div>` : ''}
@@ -973,6 +1089,16 @@ document.addEventListener('click', e => {
   if (g('#defiOk')) { const q = questToday(); S.defis[today()] = { ...(S.defis[today()] || {}), done: true, title: q.title, cat: q.cat, pole: q.pole || 'perso' };
     if (q.cat === 'option' && q.taskId) { const it = byId(q.taskId); if (it) { it.done = true; it.done_at = new Date().toISOString(); save(it.id, { done: true, done_at: it.done_at }); } }
     saveDefis(); render(); toast('Quête faite · +20 XP'); return; }
+  if (g('[data-p2ntab]')) { S.p2nTab = g('[data-p2ntab]').dataset.p2ntab; render(); return; }
+  if (g('[data-p2nyear]')) { S.p2nYear = g('[data-p2nyear]').dataset.p2nyear; render(); return; }
+  if (g('#finAdd')) return finForm(null);
+  if (g('#finAll')) { S.finAll = true; render(); return; }
+  if (g('[data-fin]')) return finForm(S.fin.find(x => x.id === g('[data-fin]').dataset.fin));
+  if (g('#pjAdd')) return pjForm(null);
+  if (g('[data-pj]')) return pjForm(S.pj.find(x => x.id === g('[data-pj]').dataset.pj));
+  if (g('#hrAdd')) return hrForm(null);
+  if (g('[data-hr]')) return hrForm(S.hrs.find(x => x.id === g('[data-hr]').dataset.hr));
+  if (g('[data-drone]')) return droneForm(S.drones.find(x => x.id === g('[data-drone]').dataset.drone));
   if (g('#agPrev')) { S.agOff = (S.agOff || 0) - 1; render(); return; }
   if (g('#agNext')) { S.agOff = (S.agOff || 0) + 1; render(); return; }
   if (g('[data-day]')) return dayView(g('[data-day]').dataset.day);
