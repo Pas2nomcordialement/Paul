@@ -1,3 +1,3 @@
-# Paul
+# La Bourse
 
-Le deuxième cerveau de Brandon : PWA (GitHub Pages) + Supabase. Notifications via ntfy.
+Deuxième cerveau de Brandon : PWA (GitHub Pages) + Supabase. Tâches, projets, stats façon bourse, sport, notifications push.

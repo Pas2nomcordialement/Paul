@@ -88,6 +88,17 @@ a{color:var(--accent)}
 .ic{flex:0 0 auto}
 .row .ic{margin-right:-2px}
 .pcard{display:block;width:calc(100% - 32px);text-align:left}
+.agenda{padding:12px 12px 10px}
+.agnav{width:36px;height:32px;color:var(--muted);font-size:18px}
+.aggrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;margin-top:6px}
+.agh{font-family:var(--mono);font-size:10px;color:var(--faint);text-align:center;padding:2px 0}
+.agd{height:36px;border-radius:8px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-family:var(--mono);font-size:11px;color:#C7CDD6}
+.agd.past{color:var(--faint)}
+.agd.tod{background:#1A2233;color:var(--text);box-shadow:inset 0 0 0 1px #2a3a55}
+.agd b{display:flex;gap:2px;height:5px}
+.agd i,.aglegend i{display:inline-block;width:5px;height:5px;border-radius:50%;box-sizing:border-box}
+.aglegend{display:flex;gap:12px;justify-content:center;margin-top:6px;font-size:10px;color:var(--faint);font-family:var(--mono)}
+.aglegend span{display:flex;align-items:center;gap:4px}
 </style>
 </head>
 <body>
@@ -162,14 +173,50 @@ function sportToday() {
 }
 
 /* défi du jour */
-const DEFIS = ['20 min de DaVinci, sur n\'importe quel projet', '1 story Instagram', 'Trier 20 photos d\'un dossier en attente', 'Marche de 15 min dehors', 'Ranger 10 fichiers sur E: ou D:', 'Noter 3 idées de posts ou de vidéos', 'Répondre à un message en attente', '10 min d\'étirements', 'Préparer le matériel pour la prochaine sortie photo', 'Lire 10 min sur le guide de ton A6400'];
-function defiToday() {
+/* quêtes secondaires (petits défis de pratique) */
+const COLORS = ['le rouge', 'le jaune', 'le bleu', 'le vert', "l'orange", 'le blanc', 'le noir et les ombres'];
+const QUESTS = [
+  ['photo', '10 min de photos sur une seule couleur : {c}'],
+  ['photo', 'Reflets : 10 photos dans des vitres, flaques ou rétros'],
+  ['photo', 'Lignes et symétrie en ville : 10 photos'],
+  ['photo', 'Macro : 15 min sur un insecte, une plante ou une texture (dans l\'esprit de ta série Été 2026)'],
+  ['photo', 'Golden hour : 5 contre-jours ce soir'],
+  ['photo', 'Une seule focale, sans zoomer : 20 photos au grand-angle'],
+  ['photo', 'Street : 5 portraits d\'inconnus, en leur demandant leur accord'],
+  ['photo', 'Nuit : 5 photos de lumières de ville en pose longue'],
+  ['photo', 'Voitures : 3 détails façon pub (logo, phare, jante)'],
+  ['photo', 'Cadre dans le cadre : 5 photos à travers une porte, une fenêtre ou une arche'],
+  ['video', 'Plan à la Wes Anderson : cadre symétrique, sujet bien centré, 10 s'],
+  ['video', 'Plan à la Kubrick : perspective à point de fuite unique'],
+  ['video', 'Plan à la Drive : nuit, néons, reflet sur une vitre de voiture'],
+  ['video', 'Plan à la Blade Runner 2049 : silhouette dans la brume ou un contre-jour fort'],
+  ['video', 'Plan à la In the Mood for Love : un cadre dans le cadre, ralenti, couleurs chaudes'],
+  ['video', 'Plan-séquence de 30 s en marchant, au gimbal'],
+  ['video', 'Transition par le mouvement : 2 plans liés par un whip pan'],
+  ['video', 'Hyperlapse de 10 s dans la rue'],
+  ['drone', 'Drone : un reveal (le drone recule et découvre le paysage), 3 prises'],
+  ['drone', 'Drone : un orbit lent et propre autour d\'un sujet, 20 s'],
+  ['dehors', 'Marche 1 h avec ta musique, téléphone en poche'],
+  ['dehors', '20 min de vélo'],
+  ['dehors', '30 min dehors sans appareil : note 3 idées de photos'],
+  ['pratique', '20 min de DaVinci : réétalonne un vieux plan'],
+  ['pratique', 'Refais une ancienne photo avec ton look actuel et compare'],
+  ['pratique', 'Décortique 3 posts d\'un photographe que tu aimes : note ce qui marche'],
+  ['business', 'Envoie une de tes photos à un commerce local qui pourrait en avoir besoin'],
+];
+const QCAT = { photo: ['PHOTO', 'crea'], video: ['VIDÉO', 'crea'], drone: ['DRONE', 'crea'], dehors: ['DEHORS', 'sport'], pratique: ['PRATIQUE', 'crea'], business: ['BUSINESS', 'p2n'], projet: ['PROJET QUI ATTEND', null], option: ['SI MARGE', null] };
+function questToday() {
   const t = today(), rec = S.defis[t] || {};
-  const opts = open().filter(it => it.optional && ready(it)).map(it => ({ id: it.id, title: it.title.replace(/^\[SI MARGE\]\s*/i, ''), item: true }))
-    .concat(DEFIS.map((d, i) => ({ id: 'defi-' + i, title: d })));
   const seed = [...t].reduce((a, c) => a * 31 + c.charCodeAt(0), 7) >>> 0;
-  const pick = opts[(seed + (rec.skip || 0)) % opts.length];
-  return { ...pick, done: !!rec.done, doneTitle: rec.title };
+  const pool = QUESTS.map(([cat, txt], i) => ({ id: 'q' + i, cat, title: txt.replace('{c}', COLORS[(seed + i) % COLORS.length]), pole: QCAT[cat][1] }));
+  const waiting = open().filter(it => !it.optional && !it.fixed && ready(it) && !it.done_min && (!it._d || it._d > addDays(t, 3)))
+    .sort((a, b) => (a.created_at || '').localeCompare(b.created_at || ''))[0];
+  if (waiting) { const days = diff(ymd(new Date(waiting.created_at)), t);
+    const q = { id: 'w-' + waiting.id, cat: 'projet', taskId: waiting.id, pole: waiting.pole, title: `15 min sur « ${waiting.title.split(/ : | — /)[0]} » (en attente depuis ${days} j)` };
+    pool.splice(seed % 4, 0, q); pool.splice(9, 0, q); }
+  for (const it of open().filter(it => it.optional && ready(it)).slice(0, 4)) pool.splice((seed + it.title.length) % pool.length, 0, { id: 'o-' + it.id, cat: 'option', taskId: it.id, pole: it.pole, title: it.title.replace(/^\[SI MARGE\]\s*/i, '') });
+  const pick = pool[(seed + (rec.skip || 0)) % pool.length];
+  return { ...pick, done: !!rec.done, doneTitle: rec.title, doneCat: rec.cat };
 }
 
 /* ---------- XP & niveau ---------- */
@@ -183,7 +230,8 @@ function xpTotal() {
   for (const p of projects()) if (progress(p).pct === 100 && progress(p).total) xp += 100;
   xp += S.sport.filter(s => s.seance).length * 30;
   xp += Object.values(S.defis).filter(d => d.done).length * 20;
-  return xp;
+  xp += weekly().reduce((a, w) => a + w.xp, 0);
+  return Math.max(0, xp);
 }
 function level(xp) { let n = 1, need = 250; while (xp >= need) { xp -= need; n++; need = 250 + (n - 1) * 100; } return { n, cur: xp, need }; }
 
@@ -196,7 +244,7 @@ function doneList(day, pole) {
     if (it.log && it.log[day]) out.push(it.title);
   }
   if (!pole || pole === 'sport') for (const s of S.sport) if (s.seance && s.day === day) out.push(`Séance de sport ${s.seance}`);
-  if (!pole && S.defis[day]?.done) out.push('Défi : ' + S.defis[day].title);
+  if (S.defis[day]?.done && (!pole || pole === (S.defis[day].pole || 'perso'))) out.push('Quête : ' + S.defis[day].title);
   return out;
 }
 const completions = (day, pole) => doneList(day, pole).length;
@@ -204,8 +252,57 @@ function lateList(day, pole) {
   return S.items.filter(it => isTask(it) && !it.optional && (!pole || it.pole === pole) && it._d && it._d < day && (!it.not_before || it.not_before <= day) &&
     (!it.done || (it.done_at && ymd(new Date(it.done_at)) >= day)));
 }
-function price(day, pole) { let d7 = 0; for (let i = 0; i < 7; i++) d7 += completions(addDays(day, -i), pole); return Math.max(10, 100 + 4 * d7 - 3 * lateList(day, pole).length); }
-const series = (n, pole) => Array.from({ length: n }, (_, i) => price(addDays(today(), i - n + 1), pole));
+/* Le cours : chaque pôle part de 100 le 20/10. Une journée passée sans rien faire dans un pôle = −1 %.
+   Les retards coûtent 0,5 pt chacun par jour (max 6), une séance de sport prévue et ratée −4. Chaque tâche faite rapporte. */
+const START = '2026-10-20';
+const PK = Object.keys(POLES);
+const PTS = it => ({ 15: 2, 30: 3, 60: 5, 90: 6, 120: 8 }[it.size_min] || 3) + (it.prio ? 1 : 0);
+let MKT = null;
+function market() {
+  if (MKT) return MKT;
+  const t = today(), n = Math.max(1, diff(START, t) + 1), days = Array.from({ length: n }, (_, i) => addDays(START, i));
+  const g = {}; const add = (d, k, v) => { if (d < START || !PK.includes(k)) return; (g[d] ||= {})[k] = (g[d][k] || 0) + v; };
+  for (const it of S.items) {
+    if (!isTask(it)) continue;
+    if (it.done && it.done_at) add(ymd(new Date(it.done_at)), it.pole, it.hours ? 10 : PTS(it));
+    if (it.log) for (const d of Object.keys(it.log)) add(d, it.pole, 3);
+    for (const [d, m] of Object.entries(it.session_log || {})) add(d, it.pole, Math.min(4, m / 30));
+  }
+  for (const s of S.sport) if (s.seance) add(s.day, 'sport', 6);
+  for (const [d, r] of Object.entries(S.defis)) if (r.done) add(d, r.pole || 'perso', 2);
+  const P = Object.fromEntries(PK.map(k => [k, 100])), out = Object.fromEntries(PK.map(k => [k, []])), glob = [], ev = {};
+  for (const d of days) {
+    const past = d < t, e = { gain: 0, decay: 0, late: 0, sport: 0 };
+    for (const k of PK) {
+      const gain = g[d]?.[k] || 0; let p = P[k];
+      if (past && gain === 0) { const l = p * 0.01; p -= l; e.decay += l; }
+      if (past) { const lm = Math.min(6, lateList(d, k).length * 0.5); p -= lm; e.late += lm; }
+      if (k === 'sport' && past && SPORT_DAYS.includes(dow(d)) && !S.sport.some(s => s.day === d && s.seance)) { p -= 4; e.sport += 4; }
+      p += gain; e.gain += gain;
+      P[k] = Math.max(10, p); out[k].push(Math.round(P[k]));
+    }
+    glob.push(Math.round(PK.reduce((a, k) => a + P[k], 0) / PK.length)); ev[d] = e;
+  }
+  return MKT = { days, pole: out, glob, ev };
+}
+function series(n, pole) { const m = market(), a = pole ? m.pole[pole] : m.glob; return a.length >= n ? a.slice(-n) : Array(n - a.length).fill(a[0]).concat(a); }
+const change7 = k => { const s = series(8, k); return (s.at(-1) - s[0]) / s[0] * 100; };
+/* dividendes et malus : chaque dimanche, un pôle à +5 % sur la semaine rapporte 40 XP, un pôle à −5 % en coûte 20 */
+function weekly() {
+  const m = market(), res = [];
+  m.days.forEach((d, i) => { if (dow(d) !== 6 || d >= today() || i < 7) return;
+    for (const k of PK) { const a = m.pole[k][i - 7], b = m.pole[k][i], v = (b - a) / a * 100;
+      if (v >= 5) res.push({ d, k, v, xp: 40 }); else if (v <= -5) res.push({ d, k, v, xp: -20 }); } });
+  return res;
+}
+/* appel de marge : un pôle qui chute de plus de 8 % en 7 jours réclame une action aujourd'hui */
+function marginCalls() {
+  return PK.map(k => ({ k, v: change7(k) })).filter(x => x.v <= -8).sort((a, b) => a.v - b.v).slice(0, 2).map(x => {
+    if (x.k === 'sport') return { ...x, label: 'Fais ta séance aujourd\'hui', sport: true };
+    const it = open().filter(i => i.pole === x.k && ready(i) && !i.optional).sort((a, b) => (a._d || '9999').localeCompare(b._d || '9999') || (a.created_at || '').localeCompare(b.created_at || ''))[0];
+    return { ...x, label: it ? `15 min sur « ${it.title.split(/ : | — /)[0]} »` : 'Coche une tâche de ce pôle aujourd\'hui', taskId: it?.id };
+  });
+}
 function todayRate() {
   const t = today(), done = completions(t);
   const left = open().filter(it => ready(it) && !it.optional && it._d && it._d <= t).length + (sportToday() ? 1 : 0);
@@ -349,14 +446,43 @@ function viewHome() {
   html += `<div class="sec"><h2>Aujourd'hui</h2><span class="mono muted" style="font-size:12px">${r.done}/${r.total} · ${fmtMin(leftMin)} restantes</span></div>
     <div class="list">${list.map(it => rowHTML(it)).join('')}${sportDone ? rowHTML({ id: '__sportdone', title: `Séance de sport ${sportDone.seance}`, pole: 'sport', done: true }, ' <span class="up">+30</span>') : ''}${doneT.map(it => rowHTML(it, ` <span class="up">+${xpTask(it)}</span>`)).join('')}</div>`;
   if (!list.length && !doneT.length) html += `<div class="empty">Rien d'autre aujourd'hui. Avance un projet de fond ou prends de l'avance.</div>`;
-  const d = defiToday();
+  for (const mc of marginCalls()) html += `<div class="card" style="border-color:#5a2a2a;background:#1a1212">
+    <div style="display:flex;justify-content:space-between"><span class="kicker" style="color:var(--down);display:flex;gap:6px;align-items:center">${icon(mc.k, 13)}APPEL DE MARGE · ${POLES[mc.k]}</span><span class="mono down" style="font-size:12px">${mc.v.toFixed(1).replace('.', ',')} % / 7 j</span></div>
+    <div style="font-size:15px;font-weight:600;margin-top:8px">${esc(mc.label)}</div>
+    <div style="display:flex;gap:8px;margin-top:12px"><button class="btn" style="flex:1;height:42px;background:#3a1c1c;color:#FFB3B3" ${mc.sport ? 'id="sportStart"' : mc.taskId ? `data-start="${esc(mc.taskId)}"` : 'data-tab="projects"'}>${mc.sport ? 'Lancer la séance' : mc.taskId ? 'Lancer 15 min' : 'Voir les projets'}</button></div></div>`;
+  html += agendaHTML();
+  const q = questToday(), qc = QCAT[q.done ? (q.doneCat || 'photo') : q.cat] || QCAT.photo;
   html += `<div class="card" style="background:#17132A;border-color:#2C2450">
-    <div style="display:flex;justify-content:space-between"><span class="kicker" style="color:var(--xpt);display:flex;gap:6px;align-items:center">${icon('defi', 13)}DÉFI DU JOUR · OPTIONNEL</span><span class="mono" style="font-size:11px;color:var(--xpt)">+20 XP</span></div>
-    <div style="font-size:15px;font-weight:600;margin-top:8px;${d.done ? 'text-decoration:line-through;color:#8f86b3' : ''}">${esc(d.done ? d.doneTitle : d.title)}</div>
-    ${d.done ? '<div style="font-size:12px;color:#B3A8D9;margin-top:6px">Relevé. Bien joué.</div>' : `<div style="display:flex;gap:8px;margin-top:12px"><button class="btn" style="flex:1;height:42px;background:#2C2450;color:#E4DCFF" id="defiOk">Défi relevé</button><button class="btn" style="height:42px;padding:0 14px;color:#B3A8D9" id="defiSkip">Un autre</button></div>`}</div>`;
+    <div style="display:flex;justify-content:space-between"><span class="kicker" style="color:var(--xpt);display:flex;gap:6px;align-items:center">${icon('defi', 13)}QUÊTE · ${qc[0]}</span><span class="mono" style="font-size:11px;color:var(--xpt)">+20 XP</span></div>
+    <div style="font-size:15px;font-weight:600;margin-top:8px;${q.done ? 'text-decoration:line-through;color:#8f86b3' : ''}">${esc(q.done ? q.doneTitle : q.title)}</div>
+    ${q.done ? '<div style="font-size:12px;color:#B3A8D9;margin-top:6px">Quête faite. Bien joué.</div>' : `<div style="display:flex;gap:8px;margin-top:12px"><button class="btn" style="flex:1;height:42px;background:#2C2450;color:#E4DCFF" id="defiOk">Quête faite</button>${q.taskId ? `<button class="btn" style="height:42px;padding:0 12px;background:#221c3d;color:#E4DCFF" data-start="${esc(q.taskId)}">15 min</button>` : ''}<button class="btn" style="height:42px;padding:0 12px;color:#B3A8D9" id="defiSkip">Une autre</button></div>`}</div>`;
   const soon = open().filter(it => it._d > t && it._d <= addDays(t, 7) && !it.optional).length;
   html += `<button class="link" id="allBtn">Voir tout (${soon} cette semaine, ${open().length} au total) →</button>`;
   return html;
+}
+function dayItems(d) { return S.items.filter(it => isTask(it) && it._d === d && (!it.done || doneOn(it, d))); }
+function agendaHTML() {
+  const off = S.agOff || 0, b = new Date(); b.setDate(1); b.setMonth(b.getMonth() + off);
+  const y = b.getFullYear(), mo = b.getMonth(), first = ymd(new Date(y, mo, 1, 12)), nd = new Date(y, mo + 1, 0).getDate(), t = today();
+  const cells = Array(dow(first)).fill('<div></div>');
+  for (let i = 1; i <= nd; i++) {
+    const d = ymd(new Date(y, mo, i, 12)), its = dayItems(d).filter(x => !x.done);
+    const fx = its.some(x => x.fixed), dl = its.some(x => !x.fixed && !x.optional), late = d < t && dl;
+    const sp = S.sport.some(s => s.day === d && s.seance), spPlan = !sp && SPORT_DAYS.includes(dow(d)) && d >= t;
+    const dots = [fx ? '<i style="background:#8AB4FF"></i>' : '', dl ? `<i style="background:${late ? '#FF6B6B' : '#FFB86B'}"></i>` : '', sp ? '<i style="background:#3DDC84"></i>' : spPlan ? '<i style="border:1px solid #3DDC84"></i>' : ''].join('');
+    cells.push(`<button class="agd ${d === t ? 'tod' : ''} ${d < t ? 'past' : ''}" data-day="${d}" aria-label="${fmtLong(d)}"><span>${i}</span><b>${dots}</b></button>`);
+  }
+  return `<div class="card agenda"><div style="display:flex;justify-content:space-between;align-items:center">
+      <button id="agPrev" aria-label="Mois précédent" class="agnav">‹</button><span class="mono" style="font-size:12px;letter-spacing:.1em;color:var(--muted)">${b.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }).toUpperCase()}</span><button id="agNext" aria-label="Mois suivant" class="agnav">›</button></div>
+    <div class="aggrid">${['L', 'M', 'M', 'J', 'V', 'S', 'D'].map(x => `<div class="agh">${x}</div>`).join('')}${cells.join('')}</div>
+    <div class="aglegend"><span><i style="background:#8AB4FF"></i>date fixe</span><span><i style="background:#FFB86B"></i>deadline</span><span><i style="background:#3DDC84"></i>sport</span></div></div>`;
+}
+function dayView(d) {
+  const its = dayItems(d), sp = S.sport.find(s => s.day === d && s.seance);
+  sheet(`<div style="display:flex;justify-content:space-between;align-items:center"><div style="font-size:18px;font-weight:600">${fmtLong(d)}</div><button class="btn ghost" style="height:40px;padding:0 14px" id="xClose">Fermer</button></div>
+    <div style="margin-top:8px">${its.map(it => rowHTML(it)).join('') || ''}${sp ? rowHTML({ id: '__sportdone', title: `Séance de sport ${sp.seance}`, pole: 'sport', done: true }) : SPORT_DAYS.includes(dow(d)) ? `<div class="row">${icon('sport')}<span class="t muted">Séance de sport prévue</span></div>` : ''}
+    ${!its.length && !SPORT_DAYS.includes(dow(d)) ? '<div class="empty" style="padding-left:4px">Rien de prévu ce jour-là.</div>' : ''}</div>`);
+  $('#xClose').onclick = closeSheet;
 }
 function viewStats() {
   const n = S.range, s = series(n), now = s.at(-1), d = now - s[0], pct = d / s[0] * 100;
@@ -387,7 +513,8 @@ function viewStats() {
     <div class="sec"><h2>Pôles</h2></div><div class="list">${poles}</div>
     <div class="badge"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#C9B8FF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M17 5h3a3 3 0 0 1-3 4M7 5H4a3 3 0 0 0 3 4"/></svg>
       <div style="flex:1"><div style="font-size:13px;font-weight:600;color:#E4DCFF">Niveau ${lv.n} · ${lv.cur} / ${lv.need} XP</div>
-      <div style="font-size:12px;color:#B3A8D9;margin-top:2px">${streak() >= 3 ? `Série en cours : ${streak()} jours d'affilée` : 'Coche au moins une tâche par jour pour lancer une série'}</div></div></div>`;
+      <div style="font-size:12px;color:#B3A8D9;margin-top:2px">${streak() >= 3 ? `Série en cours : ${streak()} jours d'affilée` : 'Coche au moins une tâche par jour pour lancer une série'}</div></div></div>
+    ${(() => { const w = weekly().slice(-6).reverse(); return w.length ? `<div class="sec"><h2>Dividendes et malus</h2><span class="mono muted" style="font-size:11px">chaque dimanche</span></div><div class="list">${w.map(x => `<div class="row">${icon(x.k)}<span class="t" style="font-size:13px">${x.xp > 0 ? 'Dividende' : 'Malus'} ${POLES[x.k]} · semaine du ${fmtDay(addDays(x.d, -6))}</span><span class="r ${x.xp > 0 ? 'up' : 'down'}">${x.v > 0 ? '+' : ''}${x.v.toFixed(0)} % · ${x.xp > 0 ? '+' : ''}${x.xp} XP</span></div>`).join('')}</div>` : `<div class="pad muted" style="font-size:12px;padding-top:12px">Chaque dimanche : un pôle à +5 % sur la semaine rapporte un dividende de 40 XP, un pôle à −5 % coûte 20 XP. Un pôle à −8 % en 7 jours déclenche un appel de marge sur l'accueil.</div>`; })()}`;
 }
 function scrubInfo(i, s) {
   const n = s.length, day = addDays(today(), i - n + 1), v = s[i], prev = i > 0 ? s[i - 1] : v, dd = v - prev;
@@ -396,6 +523,8 @@ function scrubInfo(i, s) {
     <div style="display:flex;align-items:baseline;gap:10px"><div class="mono" style="font-size:40px;font-weight:600;letter-spacing:-.03em">${v}</div>
     <div class="mono ${dd >= 0 ? 'up' : 'down'}" style="font-size:14px">${dd >= 0 ? '▲ +' : '▼ '}${dd} sur la journée</div></div>
     <div style="font-size:12px;color:var(--muted);margin-top:2px">${dl.length} faite${dl.length > 1 ? 's' : ''} · ${late} en retard · taux ${rateOn(day)} %</div>
+    ${(() => { const e = market().ev[day]; if (!e) return ''; const f = x => (x / PK.length).toFixed(1).replace('.', ',');
+      return `<div class="mono" style="font-size:11px;margin-top:3px"><span class="up">+${f(e.gain)} tâches</span>${e.decay ? ` · <span class="down">−${f(e.decay)} inactivité</span>` : ''}${e.late ? ` · <span class="down">−${f(e.late)} retards</span>` : ''}${e.sport ? ` · <span class="down">−${f(e.sport)} sport raté</span>` : ''}</div>`; })()}
     ${dl.length ? `<div style="font-size:12px;color:#C7CDD6;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${dl.slice(0, 3).map(esc).join(' · ')}${dl.length > 3 ? ` · +${dl.length - 3}` : ''}</div>` : ''}`;
 }
 function bindChart() {
@@ -503,6 +632,7 @@ function viewSport() {
 function render() {
   if (!S.session) return renderLogin();
   const views = { home: viewHome, stats: viewStats, projects: viewProjects, sport: viewSport };
+  MKT = null;
   const y = scrollY;
   $('#app').innerHTML = views[S.tab]() + dock();
   scrollTo(0, y);
@@ -840,9 +970,12 @@ document.addEventListener('click', e => {
   if (g('#allBtn')) return allTasks();
   if (g('#pushBtn')) return enablePush(true);
   if (g('#settingsBtn')) return settings();
-  if (g('#defiOk')) { const d = defiToday(); S.defis[today()] = { ...(S.defis[today()] || {}), done: true, title: d.title };
-    if (d.item) { const it = byId(d.id); if (it) { it.done = true; it.done_at = new Date().toISOString(); save(it.id, { done: true, done_at: it.done_at }); } }
-    saveDefis(); render(); toast('Défi relevé · +20 XP'); return; }
+  if (g('#defiOk')) { const q = questToday(); S.defis[today()] = { ...(S.defis[today()] || {}), done: true, title: q.title, cat: q.cat, pole: q.pole || 'perso' };
+    if (q.cat === 'option' && q.taskId) { const it = byId(q.taskId); if (it) { it.done = true; it.done_at = new Date().toISOString(); save(it.id, { done: true, done_at: it.done_at }); } }
+    saveDefis(); render(); toast('Quête faite · +20 XP'); return; }
+  if (g('#agPrev')) { S.agOff = (S.agOff || 0) - 1; render(); return; }
+  if (g('#agNext')) { S.agOff = (S.agOff || 0) + 1; render(); return; }
+  if (g('[data-day]')) return dayView(g('[data-day]').dataset.day);
   if (g('#defiSkip')) { const r = S.defis[today()] || {}; S.defis[today()] = { ...r, skip: (r.skip || 0) + 1 }; saveDefis(); render(); return; }
   if (g('#newProject')) return editProject(null);
   if (g('#editProject')) return editProject(byId(S.openProject));
