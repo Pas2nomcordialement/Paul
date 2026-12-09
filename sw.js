@@ -1,5 +1,5 @@
 // Service worker : hors ligne, notifications push, clic sur une notif → ouvre l'appli au bon endroit
-echo
+const CACHE = 'bourse-v9';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './badge-96.png'];
 
 self.addEventListener('install', e => {
