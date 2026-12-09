@@ -1,5 +1,5 @@
 // Service worker : hors ligne, notifications push, clic sur une notif → ouvre l'appli au bon endroit
-const CACHE = 'bourse-v7';
+const CACHE = 'bourse-v8';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './badge-96.png'];
 
 self.addEventListener('install', e => {
@@ -25,6 +25,8 @@ self.addEventListener('push', e => {
   e.waitUntil(self.registration.showNotification(d.title || 'Rappel', {
     body: d.body || '', tag: d.tag || undefined, renotify: true,
     icon: './icon-192.png', badge: './badge-96.png', data: { url: d.url || './' }, vibrate: [120, 60, 120],
+    // une notif liée à une tâche propose « Modifier » : ouvre directement la fiche en mode édition
+    actions: /[?&]open=/.test(d.url || '') ? [{ action: 'edit', title: 'Modifier' }, { action: 'view', title: 'Voir' }] : [],
   }));
 });
 
@@ -32,6 +34,7 @@ self.addEventListener('notificationclick', e => {
   e.notification.close();
   let url = (e.notification.data && e.notification.data.url) || './';
   if (e.action === 'stop') url = './?timer=1';
+  if (e.action === 'edit') url += (url.includes('?') ? '&' : '?') + 'edit=1';
   const target = new URL(url, self.registration.scope).href;
   e.waitUntil((async () => {
     const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
