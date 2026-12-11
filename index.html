@@ -294,6 +294,7 @@ function xpTotal() {
   let xp = 0;
   for (const it of S.items) {
     if (isTask(it) && it.done) xp += it.hours ? 60 : xpTask(it);
+    if (isTask(it)) for (const x of it.steps || []) if (x.done && x.at) xp += xpStep(it, x);
     if (it.log) xp += Object.keys(it.log).length * 10;
   }
   for (const p of projects()) if (progress(p).pct === 100 && progress(p).total) xp += 100;
@@ -316,7 +317,10 @@ function doneList(day, pole) {
   if (S.defis[day]?.done && (!pole || pole === (S.defis[day].pole || 'perso'))) out.push('Quête : ' + S.defis[day].title);
   return out;
 }
-const completions = (day, pole) => doneList(day, pole).length;
+/* étapes cochées ce jour-là (champ « at » posé au moment du coche) : elles comptent comme de l'activité */
+const stepsDoneOn = (day, pole) => S.items.flatMap(it => isTask(it) && (!pole || it.pole === pole) ? (it.steps || []).filter(x => x.done && x.at === day).map(x => ({ it, x })) : []);
+const xpStep = (it, x) => 5 + Math.min(15, Math.round(stepMin(it, x) / 6));
+const completions = (day, pole) => doneList(day, pole).length + stepsDoneOn(day, pole).length;
 function lateList(day, pole) {
   return S.items.filter(it => isTask(it) && !it.optional && (!pole || it.pole === pole) && it._d && it._d < day && (!it.not_before || it.not_before <= day || (it.blocked_from && day < it.blocked_from)) &&
     (!it.done || (it.done_at && ymd(new Date(it.done_at)) >= day)));
@@ -337,6 +341,7 @@ function market() {
     if (!isTask(it)) continue;
     if (it.done && it.done_at) add(ymd(new Date(it.done_at)), it.pole, it.hours ? 10 : PTS(it));
     if (it.log) for (const d of Object.keys(it.log)) add(d, it.pole, 3);
+    for (const x of it.steps || []) if (x.done && x.at) add(x.at, it.pole, Math.max(1, Math.min(4, stepMin(it, x) / 30)));
     for (const [d, m] of Object.entries(it.session_log || {})) add(d, it.pole, Math.min(4, m / 30));
   }
   for (const s of S.sport) if (s.seance) add(s.day, 'sport', 6);
@@ -971,7 +976,7 @@ const STEP_DUR = /\s*[·\-—–(]\s*(\d+(?:[.,]\d+)?)\s*(h|min|mn|m)\s*\)?\s*$/
 const stepsFrom = (txt, old = []) => txt.split('\n').map(x => x.trim()).filter(Boolean).map(line => {
   const mt = line.match(STEP_DUR), t = mt && mt.index > 0 ? line.slice(0, mt.index).trim() : line;
   const m = mt && mt.index > 0 ? Math.round(parseFloat(mt[1].replace(',', '.')) * (/^h/i.test(mt[2]) ? 60 : 1)) : null;
-  const st = { t, done: !!old.find(o => o.t === t && o.done) }; if (m) st.m = m; return st;
+  const o = old.find(o => o.t === t && o.done), st = { t, done: !!o }; if (o?.at) st.at = o.at; if (m) st.m = m; return st;
 });
 const stepLine = x => x.t + (x.m ? ` · ${fmtMin(x.m).replace(' ', '')}` : '');
 function addForm(pre = {}) {
@@ -1139,9 +1144,9 @@ function viewTask(it) {
   if ($('#vNo')) $('#vNo').onclick = () => cantDo(it);
   if ($('#vUnblock')) $('#vUnblock').onclick = async () => { const f = { not_before: null, blocked_from: null, blocked_reason: null }; if (await save(it.id, f)) { Object.assign(it, f); render(); viewTask(it); toast('Elle revient dans ta liste.'); } };
   $('#sheet').querySelectorAll('[data-step]').forEach(b => b.onclick = async () => {
-    const steps = (it.steps || []).map((x, i) => i === +b.dataset.step ? { ...x, done: !x.done } : x);
-    it.steps = steps; viewTask(it); await save(it.id, { steps });
-    if (steps.every(x => x.done)) toast('Toutes les étapes sont faites. Coche la tâche.');
+    const steps = (it.steps || []).map((x, i) => i === +b.dataset.step ? (x.done ? { t: x.t, ...(x.m ? { m: x.m } : {}), done: false } : { ...x, done: true, at: today() }) : x);
+    it.steps = steps; render(); viewTask(it); await save(it.id, { steps });
+    const sx = steps[+b.dataset.step]; if (steps.every(x => x.done)) toast('Toutes les étapes sont faites. Coche la tâche.'); else if (sx.done) toast(`✓ Étape faite · +${xpStep(it, sx)} XP`);
   });
 }
 /* « Pas possible » : la tâche disparaît jusqu'à une date choisie, sans malus pendant ce temps */
@@ -1359,8 +1364,8 @@ navigator.serviceWorker?.addEventListener('message', e => { if (e.data?.type ===
 document.addEventListener('click', e => {
   const g = s => e.target.closest(s);
   if (g('[data-stepdone]')) { const it = byId(g('[data-stepdone]').dataset.stepdone), ns = it && nextStep(it); if (!ns) return;
-    const steps = it.steps.map((x, i) => i === ns.i ? { ...x, done: true } : x); it.steps = steps; render(); save(it.id, { steps });
-    return toast(steps.every(x => x.done) ? 'Toutes les étapes sont faites. Coche la tâche.' : `✓ Étape faite · reste ${fmtMin(leftMin(it))}`); }
+    const steps = it.steps.map((x, i) => i === ns.i ? { ...x, done: true, at: today() } : x); it.steps = steps; render(); save(it.id, { steps });
+    return toast(steps.every(x => x.done) ? 'Toutes les étapes sont faites. Coche la tâche.' : `✓ Étape faite · +${xpStep(it, ns)} XP · reste ${fmtMin(leftMin(it))}`); }
   if (g('[data-done]')) { if (g('#sheet') && $('#sheet').classList.contains('open') && g('[data-done]').closest('#sheet .btns')) closeSheet(); return complete(g('[data-done]').dataset.done); }
   if (g('[data-edit]')) return viewTask(byId(g('[data-edit]').dataset.edit));
   if (g('[data-tab]')) return goTab(g('[data-tab]').dataset.tab);
