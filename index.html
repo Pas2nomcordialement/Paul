@@ -192,20 +192,28 @@ function leftMin(it) {
   const left = st.filter(x => !x.done).reduce((a, x) => a + (x.m || per), 0);
   return Math.max(5, Math.round(left / 5) * 5);
 }
+const stepMin = (it, x) => { if (x.m) return x.m; const st = it.steps || [], known = st.reduce((a, y) => a + (y.m || 0), 0), unk = st.filter(y => !y.m).length;
+  return Math.max(5, Math.round(((it.size_min || 30) - known) / Math.max(1, unk) / 5) * 5); };
+const nextStep = it => { const st = it.steps || [], i = st.findIndex(x => !x.done); return i < 0 || st.length < 2 ? null : { i, t: st[i].t, m: stepMin(it, st[i]) }; };
+/* tâche trop longue pour la journée : on ne prévoit que sa prochaine étape */
+let STEP_ONLY = {};
 const durChip = it => { const l = leftMin(it); return l < (it.size_min || 30) ? `reste ${fmtMin(l)}` : fmtMin(it.size_min || 30); };
-const taskMin = it => it.virtual ? it.size_min : it.hours ? Math.min(it.size_min || 120, 60) : leftMin(it);
+const taskMin = it => STEP_ONLY[it.id] ? STEP_ONLY[it.id].m : it.virtual ? it.size_min : it.hours ? Math.min(it.size_min || 120, 60) : leftMin(it);
 function planToday() {
   const t = today(), cap = dayCap(), pause = inPause(t);
   const due = open().filter(it => ready(it) && !it.optional && it._d && it._d <= t);
   const sp = sportToday(); if (sp) due.push(sp);
   const order = candidates().filter(x => due.includes(x) || x.id === '__sport');
   if (cap === null && !pause) return { plan: order, later: [] };
+  STEP_ONLY = {};
   const plan = [], later = []; let used = 0;
   const limit = cap === null ? 60 : cap;
   for (const it of order) {
     if (it.fixed && it._d === t) { plan.push(it); continue; }
     const m = taskMin(it);
-    if (used + m <= limit) { plan.push(it); used += m; } else later.push(it);
+    if (used + m <= limit) { plan.push(it); used += m; continue; }
+    const ns = !it.virtual && !it.hours && nextStep(it);
+    if (ns && used + ns.m <= limit) { plan.push(it); used += ns.m; STEP_ONLY[it.id] = ns; } else later.push(it);
   }
   return { plan, later };
 }
@@ -532,8 +540,9 @@ function rowHTML(it, extra = '') {
   const t = today(), late = it._d && it._d < t;
   const right = it.fixed && it._d === t && it.remind_at ? new Date(it.remind_at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
     : late ? `<span class="down">${rel(it._d)}</span>` : it._d && it._d !== t ? `<span style="color:var(--warn)">${rel(it._d)}</span>` : it.size_min ? (it.virtual ? fmtMin(it.size_min) : durChip(it)) : '';
-  return `<div class="row ${it.done ? 'done' : ''}"><button class="chk ${it.prio ? 'prio' : ''} ${it.done ? 'on' : ''}" data-done="${esc(it.id)}" aria-label="Cocher"></button>
-    ${icon(it.pole)}<button class="t" style="text-align:left" data-edit="${esc(it.id)}">${esc(it.title)}</button><span class="r">${right}${extra}</span></div>`;
+  const so = !it.done && STEP_ONLY[it.id];
+  return `<div class="row ${it.done ? 'done' : ''}"><button class="chk ${it.prio ? 'prio' : ''} ${it.done ? 'on' : ''}" ${so ? `data-stepdone="${esc(it.id)}" aria-label="Cocher l'étape"` : `data-done="${esc(it.id)}" aria-label="Cocher"`}></button>
+    ${icon(it.pole)}<button class="t" style="text-align:left" data-edit="${esc(it.id)}">${so ? `<span style="color:var(--accent);font-size:12px">Étape · </span>${esc(so.t)}<span class="muted" style="display:block;font-size:12px">${esc(it.title)}</span>` : esc(it.title)}</button><span class="r">${so ? fmtMin(so.m) : right}${extra}</span></div>`;
 }
 function pushBanner() {
   if (!('Notification' in window) || !('serviceWorker' in navigator) || !('PushManager' in window)) return '';
@@ -559,11 +568,13 @@ function viewHome() {
     const running = tm && (tm.item_id === now.id);
     const chips = [`<span class="chip" style="display:inline-flex;gap:5px;align-items:center">${icon(now.pole, 12)}${POLES[now.pole]}</span>`];
     if (now.project_id && byId(now.project_id)) chips.push(`<span class="chip">${esc(byId(now.project_id).title)}</span>`);
-    if (now.size_min) chips.push(`<span class="chip">${now.virtual ? fmtMin(now.size_min) : durChip(now)}</span>`);
+    const nso = STEP_ONLY[now.id];
+    if (now.size_min) chips.push(`<span class="chip">${now.virtual ? fmtMin(now.size_min) : nso ? 'étape ' + fmtMin(nso.m) : durChip(now)}</span>`);
     if (now._d && !now.virtual) chips.push(`<span class="chip ${now._d < today() ? 'red' : now._d <= addDays(today(), 2) ? 'orange' : ''}">${now.fixed ? '' : 'deadline '}${now._d < today() ? rel(now._d) : fmtDay(now._d)}</span>`);
     const el = running ? Date.now() - new Date(tm.start_at) : 0, goal = running ? new Date(tm.end_at) - new Date(tm.start_at) : 0;
     html += `<div class="card" ${running ? 'style="border-color:#215c3c"' : ''}><div style="display:flex;justify-content:space-between"><span class="kicker" ${running ? 'style="color:var(--up)"' : ''}>${running ? 'EN SESSION' : 'MAINTENANT'}</span><span class="mono" style="font-size:11px;color:var(--muted)">+${now.virtual ? 30 : xpTask(now)} XP</span></div>
       <button ${now.virtual ? 'data-tab="sport"' : `data-edit="${esc(now.id)}"`} style="text-align:left;display:block;font-size:19px;font-weight:600;line-height:1.3;margin-top:10px">${esc(now.title)}</button>
+      ${nso ? `<div style="margin-top:8px;font-size:14px"><span style="color:var(--accent)">Aujourd'hui, juste l'étape :</span> ${esc(nso.t)}</div>` : ''}
       <div class="chips" style="margin-top:12px">${chips.join('')}</div>
       ${running ? `<div style="display:flex;align-items:baseline;gap:10px;margin-top:14px"><div class="mono" id="clock" style="font-size:40px;font-weight:600">${clock(el)}</div><div class="mono muted" style="font-size:12px" id="clockGoal">${el >= goal ? 'objectif atteint · ça continue' : 'objectif ' + fmtMin(goal / 6e4)}</div></div>
         <div class="prog" style="margin-top:8px"><div id="clockBar" style="width:${Math.min(100, el / goal * 100)}%"></div></div>
@@ -1347,6 +1358,9 @@ navigator.serviceWorker?.addEventListener('message', e => { if (e.data?.type ===
 
 document.addEventListener('click', e => {
   const g = s => e.target.closest(s);
+  if (g('[data-stepdone]')) { const it = byId(g('[data-stepdone]').dataset.stepdone), ns = it && nextStep(it); if (!ns) return;
+    const steps = it.steps.map((x, i) => i === ns.i ? { ...x, done: true } : x); it.steps = steps; render(); save(it.id, { steps });
+    return toast(steps.every(x => x.done) ? 'Toutes les étapes sont faites. Coche la tâche.' : `✓ Étape faite · reste ${fmtMin(leftMin(it))}`); }
   if (g('[data-done]')) { if (g('#sheet') && $('#sheet').classList.contains('open') && g('[data-done]').closest('#sheet .btns')) closeSheet(); return complete(g('[data-done]').dataset.done); }
   if (g('[data-edit]')) return viewTask(byId(g('[data-edit]').dataset.edit));
   if (g('[data-tab]')) return goTab(g('[data-tab]').dataset.tab);
