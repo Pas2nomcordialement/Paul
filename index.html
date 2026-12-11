@@ -182,7 +182,18 @@ const pauseEnd = () => (S.config?.pauses || []).find(x => x.from <= today() && t
 const dayCap = (d = today()) => { const v = S.jours?.[d]?.cap; return v === undefined ? null : v; };
 const lightDay = d => inPause(d) || dayCap(d) === 0;
 async function setCap(min) { S.jours = { ...(S.jours || {}), [today()]: { cap: min } }; S.skip = 0; render(); await sb.from('config').upsert({ key: 'jours', value: S.jours }); }
-const taskMin = it => it.virtual ? it.size_min : it.hours ? Math.min(it.size_min || 120, 60) : (it.size_min || 30);
+/* temps restant : les étapes cochées ne comptent plus. Une étape peut porter sa durée (« · 10 min », « 1h ») ;
+   sinon le reste de la durée totale est réparti entre les étapes sans durée. */
+function leftMin(it) {
+  const base = it.size_min || 30, st = it.steps || [];
+  if (it.hours || !st.length) return base;
+  const known = st.reduce((a, x) => a + (x.m || 0), 0), unk = st.filter(x => !x.m).length;
+  const per = unk ? Math.max(5, (base - known) / unk) : 0;
+  const left = st.filter(x => !x.done).reduce((a, x) => a + (x.m || per), 0);
+  return Math.max(5, Math.round(left / 5) * 5);
+}
+const durChip = it => { const l = leftMin(it); return l < (it.size_min || 30) ? `reste ${fmtMin(l)}` : fmtMin(it.size_min || 30); };
+const taskMin = it => it.virtual ? it.size_min : it.hours ? Math.min(it.size_min || 120, 60) : leftMin(it);
 function planToday() {
   const t = today(), cap = dayCap(), pause = inPause(t);
   const due = open().filter(it => ready(it) && !it.optional && it._d && it._d <= t);
@@ -520,7 +531,7 @@ function header() {
 function rowHTML(it, extra = '') {
   const t = today(), late = it._d && it._d < t;
   const right = it.fixed && it._d === t && it.remind_at ? new Date(it.remind_at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
-    : late ? `<span class="down">${rel(it._d)}</span>` : it._d && it._d !== t ? `<span style="color:var(--warn)">${rel(it._d)}</span>` : it.size_min ? fmtMin(it.size_min) : '';
+    : late ? `<span class="down">${rel(it._d)}</span>` : it._d && it._d !== t ? `<span style="color:var(--warn)">${rel(it._d)}</span>` : it.size_min ? (it.virtual ? fmtMin(it.size_min) : durChip(it)) : '';
   return `<div class="row ${it.done ? 'done' : ''}"><button class="chk ${it.prio ? 'prio' : ''} ${it.done ? 'on' : ''}" data-done="${esc(it.id)}" aria-label="Cocher"></button>
     ${icon(it.pole)}<button class="t" style="text-align:left" data-edit="${esc(it.id)}">${esc(it.title)}</button><span class="r">${right}${extra}</span></div>`;
 }
@@ -548,7 +559,7 @@ function viewHome() {
     const running = tm && (tm.item_id === now.id);
     const chips = [`<span class="chip" style="display:inline-flex;gap:5px;align-items:center">${icon(now.pole, 12)}${POLES[now.pole]}</span>`];
     if (now.project_id && byId(now.project_id)) chips.push(`<span class="chip">${esc(byId(now.project_id).title)}</span>`);
-    if (now.size_min) chips.push(`<span class="chip">${fmtMin(now.size_min)}</span>`);
+    if (now.size_min) chips.push(`<span class="chip">${now.virtual ? fmtMin(now.size_min) : durChip(now)}</span>`);
     if (now._d && !now.virtual) chips.push(`<span class="chip ${now._d < today() ? 'red' : now._d <= addDays(today(), 2) ? 'orange' : ''}">${now.fixed ? '' : 'deadline '}${now._d < today() ? rel(now._d) : fmtDay(now._d)}</span>`);
     const el = running ? Date.now() - new Date(tm.start_at) : 0, goal = running ? new Date(tm.end_at) - new Date(tm.start_at) : 0;
     html += `<div class="card" ${running ? 'style="border-color:#215c3c"' : ''}><div style="display:flex;justify-content:space-between"><span class="kicker" ${running ? 'style="color:var(--up)"' : ''}>${running ? 'EN SESSION' : 'MAINTENANT'}</span><span class="mono" style="font-size:11px;color:var(--muted)">+${now.virtual ? 30 : xpTask(now)} XP</span></div>
@@ -558,7 +569,7 @@ function viewHome() {
         <div class="prog" style="margin-top:8px"><div id="clockBar" style="width:${Math.min(100, el / goal * 100)}%"></div></div>
         <div style="display:flex;gap:8px;margin-top:14px"><button class="btn main" style="flex:1" id="stopBtn">Terminer la session</button></div>`
       : `<div style="display:flex;gap:8px;margin-top:14px">
-        ${now.virtual ? `<button class="btn main" style="flex:1" id="sportStart">Lancer la séance · ${now.size_min} min</button>` : `<button class="btn main" style="flex:1" data-start="${esc(now.id)}">Commencer · ${fmtMin(Math.min(now.size_min || 30, 30))}</button>`}
+        ${now.virtual ? `<button class="btn main" style="flex:1" id="sportStart">Lancer la séance · ${now.size_min} min</button>` : `<button class="btn main" style="flex:1" data-start="${esc(now.id)}">Commencer · ${fmtMin(Math.min(taskMin(now), 30))}</button>`}
         <button class="btn ghost sq" id="skip" aria-label="Une autre tâche"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M17 1l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="M7 23l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg></button></div>`}
       </div>`;
   }
@@ -566,8 +577,8 @@ function viewHome() {
   const list = pl.plan.filter(it => !now || it.id !== now.id);
   const doneT = S.items.filter(it => doneOn(it, t));
   const sportDone = S.sport.find(x => x.day === t && x.seance);
-  const leftMin = list.reduce((m, it) => m + (it.size_min || 30), 0) + (now && !(tm && tm.item_id === now.id) ? now.size_min || 30 : 0);
-  html += `<div class="sec"><h2>Aujourd'hui</h2><span class="mono muted" style="font-size:12px">${r.done}/${r.total} · ${fmtMin(leftMin)} restantes</span></div>
+  const leftToday = list.reduce((m, it) => m + taskMin(it), 0) + (now && !(tm && tm.item_id === now.id) ? taskMin(now) : 0);
+  html += `<div class="sec"><h2>Aujourd'hui</h2><span class="mono muted" style="font-size:12px">${r.done}/${r.total} · ${fmtMin(leftToday)} restantes</span></div>
     <div class="list">${list.map(it => rowHTML(it)).join('')}${sportDone ? rowHTML({ id: '__sportdone', title: `Séance de sport ${sportDone.seance}`, pole: 'sport', done: true }, ' <span class="up">+30</span>') : ''}${doneT.map(it => rowHTML(it, ` <span class="up">+${xpTask(it)}</span>`)).join('')}</div>`;
   if (!list.length && !doneT.length) html += `<div class="empty">${dayCap() === 0 ? 'Journée de repos. Rien à faire, aucun malus.' : "Rien d'autre aujourd'hui."}</div>`;
   if (pl.later.length) html += `<button class="link" id="laterBtn" style="color:var(--muted)">${pl.later.length} tâche${pl.later.length > 1 ? 's' : ''} attendent un jour avec plus de temps →</button>`;
@@ -945,7 +956,13 @@ async function addToProject() {
 }
 
 /* ---------- ajout avec plus d'infos ---------- */
-const stepsFrom = (txt, old = []) => txt.split('\n').map(x => x.trim()).filter(Boolean).map(t => ({ t, done: !!old.find(o => o.t === t && o.done) }));
+const STEP_DUR = /\s*[·\-—–(]\s*(\d+(?:[.,]\d+)?)\s*(h|min|mn|m)\s*\)?\s*$/i;
+const stepsFrom = (txt, old = []) => txt.split('\n').map(x => x.trim()).filter(Boolean).map(line => {
+  const mt = line.match(STEP_DUR), t = mt && mt.index > 0 ? line.slice(0, mt.index).trim() : line;
+  const m = mt && mt.index > 0 ? Math.round(parseFloat(mt[1].replace(',', '.')) * (/^h/i.test(mt[2]) ? 60 : 1)) : null;
+  const st = { t, done: !!old.find(o => o.t === t && o.done) }; if (m) st.m = m; return st;
+});
+const stepLine = x => x.t + (x.m ? ` · ${fmtMin(x.m).replace(' ', '')}` : '');
 function addForm(pre = {}) {
   const r = pre.text ? parse(pre.text) : { title: '', date: null, prio: false, size: null, pole: null };
   let prio = !!r.prio, size = r.size || 30;
@@ -959,7 +976,7 @@ function addForm(pre = {}) {
     <label for="aD">Pour le</label><input id="aD" type="date" value="${date}">
     <label>Durée</label><div class="opts" id="aS">${[15, 30, 60, 90, 120].map(m => `<button class="opt ${size === m ? 'on' : ''}" data-v="${m}">${fmtMin(m)}</button>`).join('')}</div>
     <label for="aN">Notes</label><textarea id="aN" rows="3" placeholder="Contexte, lien, ce qu'il faut savoir…"></textarea>
-    <label for="aE">Étapes <span style="text-transform:none">(une par ligne)</span></label><textarea id="aE" rows="3" placeholder="Trier les photos&#10;Retouche&#10;Export"></textarea>
+    <label for="aE">Étapes <span style="text-transform:none">(une par ligne, durée en fin si tu veux)</span></label><textarea id="aE" rows="3" placeholder="Trier les photos · 30 min&#10;Retouche · 1h&#10;Export"></textarea>
     <div class="btns"><button class="btn ghost" id="aC">Fermer</button><button class="btn main" id="aOk">Ajouter</button></div>`);
   $('#aS').onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; $('#aS').querySelectorAll('.opt').forEach(o => o.classList.toggle('on', o === b)); size = +b.dataset.v; };
   $('#aC').onclick = closeSheet;
@@ -1004,7 +1021,7 @@ async function complete(id) {
 /* chrono : tourne côté serveur, survit à la fermeture de l'appli */
 async function startTimer(id) {
   const it = byId(id); if (!it) return;
-  const min = it.hours ? Math.min(it.size_min || 120, Math.max(15, it.hours * 60 - (it.done_min || 0))) : Math.min(it.size_min || 30, 30);
+  const min = it.hours ? Math.min(it.size_min || 120, Math.max(15, it.hours * 60 - (it.done_min || 0))) : Math.min(leftMin(it), 30);
   const tm = { id: 1, item_id: id, title: it.title, start_at: new Date().toISOString(), end_at: new Date(Date.now() + min * 6e4).toISOString(), alarm_sent: false };
   S.timer = tm; localStorage.setItem('paul_timer', JSON.stringify(tm)); render();
   const { error } = await sb.from('timer').upsert(tm); if (error) toast('Chrono local seulement : ' + error.message);
@@ -1058,8 +1075,8 @@ function taskViz(it) {
   const t = today(), d = it._d, steps = it.steps || [];
   if (steps.length) {
     const n = steps.filter(x => x.done).length;
-    return ring(n / steps.length * 100, `${n} étape${n > 1 ? 's' : ''} sur ${steps.length}`, n === steps.length ? 'Tout est fait, coche la tâche.' : 'Prochaine : ' + esc(steps.find(x => !x.done).t), POLE_COL[it.pole]) +
-      `<div style="margin-top:10px">${steps.map((x, i) => `<button class="stp ${x.done ? 'on' : ''}" data-step="${i}"><span class="chk ${x.done ? 'on' : ''}"></span><span>${esc(x.t)}</span></button>`).join('')}</div>`;
+    return ring(n / steps.length * 100, `${n} étape${n > 1 ? 's' : ''} sur ${steps.length}`, n === steps.length ? 'Tout est fait, coche la tâche.' : 'Prochaine : ' + esc(steps.find(x => !x.done).t) + ` · reste ${fmtMin(leftMin(it))}`, POLE_COL[it.pole]) +
+      `<div style="margin-top:10px">${steps.map((x, i) => `<button class="stp ${x.done ? 'on' : ''}" data-step="${i}"><span class="chk ${x.done ? 'on' : ''}"></span><span style="flex:1">${esc(x.t)}</span>${x.m ? `<span class="mono muted" style="font-size:12px">${fmtMin(x.m)}</span>` : ''}</button>`).join('')}</div>`;
   }
   if (it.hours) {
     const done = it.done_min || 0, days = Array.from({ length: 14 }, (_, i) => addDays(t, i - 13)), vals = days.map(x => (it.session_log || {})[x] || 0), mx = Math.max(30, ...vals);
@@ -1093,7 +1110,7 @@ function viewTask(it) {
   const chips = [`<span class="chip" style="display:inline-flex;gap:5px;align-items:center">${icon(it.pole, 12)}${POLES[it.pole]}</span>`];
   if (p) chips.push(`<span class="chip">${esc(p.title)}</span>`);
   if (it.prio) chips.push('<span class="chip orange">★ prio</span>');
-  if (it.size_min && !it.hours) chips.push(`<span class="chip">${fmtMin(it.size_min)}</span>`);
+  if (it.size_min && !it.hours) chips.push(`<span class="chip">${durChip(it)}</span>`);
   if (it.remind_at && !it.done) chips.push(`<span class="chip blue">notif ${new Date(it.remind_at).toLocaleString('fr-FR', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}</span>`);
   chips.push(`<span class="chip xp">+${it.hours ? 60 : xpTask(it)} XP</span>`);
   sheet(`<div style="display:flex;justify-content:space-between;align-items:center"><span class="kicker" style="color:var(--muted)">${it.done ? 'FAITE' : 'TÂCHE'}</span><button class="btn ghost" style="height:36px;padding:0 12px;font-size:13px" id="vEdit">Modifier</button></div>
@@ -1150,7 +1167,7 @@ function edit(it, focusNotes = false) {
     <label for="ePr">Projet</label><select id="ePr"><option value="">— Aucun —</option>${prjOpts}</select>
     <label>Pôle</label><div class="opts" id="eP">${Object.entries(POLES).map(([k, n]) => `<button class="opt ${pole === k ? 'on' : ''}" data-v="${k}">${n}</button>`).join('')}</div>
     <label for="eNo">Notes</label><textarea id="eNo" rows="3">${esc(it.notes || '')}</textarea>
-    <label for="eSt">Étapes <span style="text-transform:none">(une par ligne)</span></label><textarea id="eSt" rows="3">${esc((it.steps || []).map(x => x.t).join('\n'))}</textarea>
+    <label for="eSt">Étapes <span style="text-transform:none">(une par ligne, durée en fin si tu veux : « · 1h », « · 10 min »)</span></label><textarea id="eSt" rows="3">${esc((it.steps || []).map(stepLine).join('\n'))}</textarea>
     <label for="eD">Date</label><input id="eD" type="date" value="${it._d || ''}">
     <div class="switch"><span>Date fixe <span class="muted" style="font-size:12px">(rdv, publication)</span></span><input type="checkbox" id="eF" ${it.fixed ? 'checked' : ''} aria-label="Date fixe"></div>
     <label>Durée</label><div class="opts" id="eS">${[15, 30, 60, 90, 120].map(m => `<button class="opt ${size === m && !it.hours ? 'on' : ''}" data-v="${m}">${fmtMin(m)}</button>`).join('')}</div>
