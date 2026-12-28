@@ -1,6 +1,6 @@
 // Service worker : hors ligne, notifications push, clic sur une notif → ouvre l'appli au bon endroit
-const CACHE = 'bourse-v12';
-const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './badge-96.png'];
+const CACHE = 'bourse-v13';
+const SHELL = ['./', './index.html', './objectifs.js', './manifest.webmanifest', './icon-192.png', './icon-512.png', './badge-96.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
